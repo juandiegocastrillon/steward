@@ -12,7 +12,8 @@ const valid: Settings = {
   auto_permissions: { may_stop: true, may_extend: false, may_launch: true, max_launch_pct: 25 },
   auto_confidence_threshold: 0.85,
   guardrails: ["support_tickets", "latency_p95"],
-  target_lift: 0.03,
+  baseline_rate: 0.4,
+  target_rate: 0.41,
   decision_day: 21,
   flag_key: "dark_mode_default",
   context_for_claude: "A webinar on day 10 brings large-workspace trials.",
@@ -32,8 +33,14 @@ describe("settings", () => {
     ["a threshold above 95%", { auto_confidence_threshold: 0.99 }],
     ["an unknown guardrail", { guardrails: ["vibes"] }],
     ["an extra key", { status: "launched" }],
+    ["a target rate of 0", { target_rate: 0 }],
+    ["a baseline above 100%", { baseline_rate: 1.2 }],
   ])("rejects %s", (_, patch) => {
     expect(settingsSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+  });
+
+  it("allows a test with no baseline yet", () => {
+    expect(settingsSchema.safeParse({ ...valid, baseline_rate: null }).success).toBe(true);
   });
 
   it("fills missing permissions with the defaults", () => {

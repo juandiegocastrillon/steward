@@ -105,7 +105,8 @@ async function main() {
     auto_permissions: { ...DEFAULT_AUTO_PERMISSIONS, may_launch: true, max_launch_pct: 25 },
     auto_confidence_threshold: 0.9,
     guardrails: ["support_tickets"],
-    target_lift: 0.03,
+    baseline_rate: null,
+    target_rate: 0.45,
     decision_day: 14,
     flag_key: before!.flagKey,
     context_for_claude: "sim-check",
@@ -118,7 +119,11 @@ async function main() {
   }
   const after = await getExperiment(id, "dark-mode");
   check(
-    after?.mode === "auto" && after.autoPermissions.max_launch_pct === 25 && after.contextForClaude === "sim-check",
+    after?.mode === "auto" &&
+      after.autoPermissions.max_launch_pct === 25 &&
+      after.contextForClaude === "sim-check" &&
+      after.baselineRate === null &&
+      Math.abs((after.targetRate ?? 0) - 0.45) < 1e-6,
     "settings survive Advance",
   );
   await checkTraps();
@@ -142,6 +147,7 @@ async function main() {
   const restored = await getExperiment(id, "dark-mode");
   check(
     restored?.mode === "ask" && restored.contextForClaude === "" &&
+      Math.abs((restored.targetRate ?? 0) - 0.41) < 1e-6 &&
       JSON.stringify(restored.autoPermissions) === JSON.stringify(DEFAULT_AUTO_PERMISSIONS),
     "reset restores default settings",
   );

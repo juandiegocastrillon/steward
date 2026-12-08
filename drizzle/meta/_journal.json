@@ -26,8 +26,8 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1796699149930,
-      "tag": "0003_experiment_target_lift",
+      "when": 1796699581030,
+      "tag": "0003_experiment_target_rate",
       "breakpoints": true
     }
   ]

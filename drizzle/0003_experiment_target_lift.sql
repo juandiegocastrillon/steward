@@ -1,1 +1,0 @@
-ALTER TABLE "experiments" ADD COLUMN "target_lift" real DEFAULT 0.05 NOT NULL;

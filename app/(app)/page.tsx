@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Badge, Card, FlagLink, ModeBadge, SectionTitle, StatusBadge, buttonPrimary } from "@/components/ui";
 import { listExperiments, openAlerts, type ExperimentListItem } from "@/lib/db/queries";
-import { longDate, metricLabel, pct, pValue, SIGNIFICANCE } from "@/lib/labels";
+import { longDate, metricLabel, pct, pValue, rate, SIGNIFICANCE } from "@/lib/labels";
 import { currentWorld } from "@/lib/session";
 
 function Progress({ e, day }: { e: ExperimentListItem; day: number }) {
@@ -19,8 +19,10 @@ function Result({ e }: { e: ExperimentListItem }) {
   const significant = e.pValue < SIGNIFICANCE;
   return (
     <span>
-      {metricLabel(e.primaryMetric)} <strong>{pct(e.lift)}</strong>{" "}
-      <span className="text-muted">of {pct(e.targetLift, 0)} target</span>{" "}
+      {metricLabel(e.primaryMetric)} <strong>{rate(e.treatmentRate)}</strong>
+      {e.targetRate !== null && <span className="text-muted"> vs {rate(e.targetRate)} target</span>}
+      {" · "}
+      {pct(e.lift)} lift{" "}
       <span className="text-muted">
         ({significant ? pValue(e.pValue) : e.status === "running" ? "not yet significant" : "not significant"})
       </span>

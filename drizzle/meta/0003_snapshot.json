@@ -1,5 +1,5 @@
 {
-  "id": "846667f9-b7f4-463d-ae65-7c9b147ce9e1",
+  "id": "ec1ee8ce-d219-4ba0-927f-b429d943b379",
   "prevId": "c9a91be1-eb4d-476a-af0d-e7d908550eef",
   "version": "7",
   "dialect": "postgresql",
@@ -517,12 +517,17 @@
           "primaryKey": false,
           "notNull": true
         },
-        "target_lift": {
-          "name": "target_lift",
+        "baseline_rate": {
+          "name": "baseline_rate",
           "type": "real",
           "primaryKey": false,
-          "notNull": true,
-          "default": 0.05
+          "notNull": false
+        },
+        "target_rate": {
+          "name": "target_rate",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
         },
         "guardrails": {
           "name": "guardrails",

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { SettingsForm } from "@/components/settings-form";
 import { DECISION_DAY_MAX, DECISION_DAY_MIN, GUARDRAILS, type Settings } from "@/lib/experiments";
 import { getExperiment, listFlags } from "@/lib/db/queries";
-import { metricLabel, pct, shortDate } from "@/lib/labels";
+import { metricLabel, rate, shortDate } from "@/lib/labels";
 import { currentWorld } from "@/lib/session";
 import { dayToDate } from "@/lib/sim/clock";
 
@@ -18,7 +18,8 @@ async function Setup({ id }: { id: string }) {
     auto_permissions: exp.autoPermissions,
     auto_confidence_threshold: exp.autoConfidenceThreshold,
     guardrails: GUARDRAILS.filter((g) => exp.guardrails.includes(g)),
-    target_lift: exp.targetLift,
+    baseline_rate: exp.baselineRate,
+    target_rate: exp.targetRate ?? 0,
     decision_day: exp.decisionDay,
     flag_key: exp.flagKey,
     context_for_claude: exp.contextForClaude,
@@ -53,6 +54,7 @@ async function Setup({ id }: { id: string }) {
           <SettingsForm
             key={JSON.stringify(initial)}
             experimentId={id}
+            primaryMetric={exp.primaryMetric}
             initial={initial}
             flags={flags}
             decisionDays={decisionDays}
@@ -74,7 +76,11 @@ async function Setup({ id }: { id: string }) {
             <div>
               <span className="text-muted">Primary metric</span>
               <br />
-              {metricLabel(exp.primaryMetric)}, target {pct(exp.targetLift)} relative lift
+              {metricLabel(exp.primaryMetric)}
+              {exp.targetRate !== null &&
+                (exp.baselineRate === null
+                  ? `: reach ${rate(exp.targetRate)}`
+                  : `: ${rate(exp.baselineRate)} → ${rate(exp.targetRate)}`)}
             </div>
             <div>
               <span className="text-muted">Started</span>

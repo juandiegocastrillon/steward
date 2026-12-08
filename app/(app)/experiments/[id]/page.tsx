@@ -80,15 +80,25 @@ async function Review({ id }: { id: string }) {
     return row;
   });
   const isGuardrail = (g: string) => exp.guardrails.includes(g);
-  // Where the result stands against the hypothesis's target.
+  // Where the treatment arm's rate stands against the hypothesis's target rate,
+  // with a 95% interval on that rate.
+  const t = summary.treatment;
+  const tMargin = t.users ? 1.96 * Math.sqrt((t.rate * (1 - t.rate)) / t.users) : 0;
+  const target = exp.targetRate;
   const targetNote =
-    summary.ciLow >= exp.targetLift
-      ? "Reached: the whole CI is at or above it"
-      : summary.ciHigh < exp.targetLift
-        ? "Ruled out: the CI sits below it"
-        : summary.lift >= exp.targetLift
-          ? "At or above, but the CI still includes less"
-          : "Below so far; the CI still includes it";
+    target === null
+      ? "No target set"
+      : t.rate - tMargin >= target
+        ? `Treatment at ${rate(t.rate)}: reached`
+        : t.rate + tMargin < target
+          ? `Treatment at ${rate(t.rate)}: short of it`
+          : `Treatment at ${rate(t.rate)}: too close to call`;
+  const goal =
+    target === null
+      ? "Not set"
+      : exp.baselineRate === null
+        ? `Reach ${rate(target)} (no baseline yet)`
+        : `${rate(exp.baselineRate)} → ${rate(target)}`;
 
   return (
     <div className="mx-auto flex max-w-[1280px] flex-col gap-5">
@@ -130,7 +140,7 @@ async function Review({ id }: { id: string }) {
           </div>
           <div className="flex gap-1.5">
             <dt className="text-muted">Target</dt>
-            <dd className="m-0 font-medium">{pct(exp.targetLift)} relative lift</dd>
+            <dd className="m-0 font-medium">{goal}</dd>
           </div>
           <div className="flex gap-1.5">
             <dt className="text-muted">Guardrails</dt>
@@ -170,8 +180,8 @@ async function Review({ id }: { id: string }) {
                 note={`${points(summary.treatment.rate - summary.control.rate)} (${rate(summary.control.rate)} → ${rate(summary.treatment.rate)}), day 0 to today`}
               />
               <Tile
-                label="Target lift (from the hypothesis)"
-                value={pct(exp.targetLift)}
+                label={exp.baselineRate === null ? "Target rate" : `Target rate (baseline ${rate(exp.baselineRate)})`}
+                value={target === null ? "—" : rate(target)}
                 note={targetNote}
               />
               <Tile label="95% CI on the lift" value={`${pct(summary.ciLow)} to ${pct(summary.ciHigh)}`} />
@@ -193,8 +203,13 @@ async function Review({ id }: { id: string }) {
               />
             </div>
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-              <RateChart data={rateData} metric={metric} />
-              <LiftChart data={liftData} target={pctPoints(exp.targetLift)} />
+              <RateChart
+                data={rateData}
+                metric={metric}
+                target={target === null ? null : pctPoints(target)}
+                baseline={exp.baselineRate === null ? null : pctPoints(exp.baselineRate)}
+              />
+              <LiftChart data={liftData} />
             </div>
           </Card>
 

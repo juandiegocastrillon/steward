@@ -16,10 +16,12 @@ import { metricLabel } from "@/lib/labels";
 const field =
   "h-11 box-border rounded-[10px] border border-line-strong bg-white px-3 text-ink disabled:opacity-60";
 const THRESHOLDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95];
-const TARGETS = [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.12, 0.15, 0.2, 0.25, 0.3];
+// 0.315 → "31.5"; the rate fields are typed as percentages.
+const asPercent = (x: number | null) => (x === null ? "" : String(Math.round(x * 10000) / 100));
 
 export function SettingsForm({
   experimentId,
+  primaryMetric,
   initial,
   flags,
   decisionDays,
@@ -27,6 +29,7 @@ export function SettingsForm({
   locked,
 }: {
   experimentId: string;
+  primaryMetric: string;
   initial: Settings;
   flags: { key: string; rolloutPct: number }[];
   decisionDays: { day: number; label: string }[];
@@ -35,6 +38,8 @@ export function SettingsForm({
 }) {
   const router = useRouter();
   const [s, setS] = useState<Settings>(initial);
+  const [baselineText, setBaselineText] = useState(asPercent(initial.baseline_rate));
+  const [targetText, setTargetText] = useState(asPercent(initial.target_rate || null));
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const ask = s.mode === "ask";
@@ -181,24 +186,49 @@ export function SettingsForm({
           </div>
         </fieldset>
 
-        <label className="flex flex-col gap-1.5">
-          <span className="font-medium">Target lift on the primary metric</span>
-          <select
-            className={`${field} max-w-xs`}
-            disabled={locked}
-            value={s.target_lift}
-            onChange={(e) => set("target_lift", Number(e.target.value))}
-          >
-            {(TARGETS.includes(s.target_lift) ? TARGETS : [...TARGETS, s.target_lift].sort((a, b) => a - b)).map((t) => (
-              <option key={t} value={t}>
-                +{Math.round(t * 1000) / 10}% relative
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-muted">
-            What the hypothesis promised. The Review screen measures the result against it.
-          </span>
-        </label>
+        <fieldset disabled={locked} className="m-0 flex flex-col gap-2 border-0 p-0">
+          <legend className="mb-2 p-0 font-medium">Goal for {metricLabel(primaryMetric)}</legend>
+          <div className="text-[13px] text-muted">
+            The hypothesis as hard numbers: where the rate stood before the test, and where it should
+            get. Leave the baseline empty for a new metric with no history.
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5">
+            <label className="flex flex-col gap-1.5">
+              <span>Baseline rate (%)</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={100}
+                step={0.1}
+                className={field}
+                value={baselineText}
+                placeholder="No baseline yet"
+                onChange={(e) => {
+                  setBaselineText(e.target.value);
+                  set("baseline_rate", e.target.value === "" ? null : Number(e.target.value) / 100);
+                }}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span>Target rate (%)</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0.1}
+                max={100}
+                step={0.1}
+                required
+                className={field}
+                value={targetText}
+                onChange={(e) => {
+                  setTargetText(e.target.value);
+                  set("target_rate", Number(e.target.value) / 100);
+                }}
+              />
+            </label>
+          </div>
+        </fieldset>
 
         <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5">
           <label className="flex flex-col gap-1.5">

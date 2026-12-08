@@ -19,7 +19,8 @@ export type BuiltWorld = {
     name: string;
     hypothesis: string;
     primaryMetric: string;
-    targetLift: number;
+    baselineRate: number | null;
+    targetRate: number;
     guardrails: string[];
     flagKey: string;
     mode: string;
@@ -62,7 +63,8 @@ export function buildWorld(worldId: string, seedVersion = SEED_VERSION): BuiltWo
       name: e.name,
       hypothesis: e.hypothesis,
       primaryMetric: e.primaryMetric,
-      targetLift: e.targetLift,
+      baselineRate: e.baselineRate,
+      targetRate: e.targetRate,
       guardrails: e.guardrails,
       flagKey: e.flagKey,
       mode: DEFAULT_MODE,
