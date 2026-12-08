@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { LatencyChart, LiftChart, RateChart, TicketsChart } from "@/components/charts";
+import { CumulativeRateChart, LatencyChart, RateChart, TicketsChart } from "@/components/charts";
 import { Badge, Card, FlagLink, ModeBadge, SectionTitle, Slot, StatusBadge, buttonSecondary } from "@/components/ui";
 import {
   getExperiment,
@@ -13,8 +13,8 @@ import {
 } from "@/lib/db/queries";
 import {
   integer,
+  metricDefinition,
   metricLabel,
-  pct,
   points,
   pValue,
   rate,
@@ -23,7 +23,7 @@ import {
   TICKET_LABELS,
 } from "@/lib/labels";
 import { currentWorld } from "@/lib/session";
-import { cumulativeSeries, summarize } from "@/lib/sim/series";
+import { cumulativeRates, rateInterval, summarize } from "@/lib/sim/series";
 import { TICKET_CATEGORIES } from "@/lib/sim/scenario";
 
 function Tile({ label, value, note }: { label: string; value: React.ReactNode; note?: React.ReactNode }) {
@@ -51,7 +51,7 @@ async function Review({ id }: { id: string }) {
     openAlerts(worldId, id),
   ]);
   const summary = summarize(days);
-  const cumulative = cumulativeSeries(days);
+  const cumulative = cumulativeRates(days);
   const metric = metricLabel(exp.primaryMetric);
   const significant = summary.pValue < SIGNIFICANCE;
   const day = Math.min(world.day, exp.decisionDay) - exp.startDay;
@@ -62,10 +62,11 @@ async function Review({ id }: { id: string }) {
     control: d.control.users ? pctPoints(d.control.conversions / d.control.users) : 0,
     treatment: d.treatment.users ? pctPoints(d.treatment.conversions / d.treatment.users) : 0,
   }));
-  const liftData = cumulative.map((c) => ({
+  const runningData = cumulative.map((c) => ({
     day: c.day,
-    lift: pctPoints(c.lift),
-    band: [pctPoints(c.ciLow), pctPoints(c.ciHigh)] as [number, number],
+    control: pctPoints(c.control),
+    treatment: pctPoints(c.treatment),
+    band: [pctPoints(c.treatmentLow), pctPoints(c.treatmentHigh)] as [number, number],
     p: c.pValue,
   }));
   const latencyData = days.map((d) => ({
@@ -83,16 +84,21 @@ async function Review({ id }: { id: string }) {
   // Where the treatment arm's rate stands against the hypothesis's target rate,
   // with a 95% interval on that rate.
   const t = summary.treatment;
-  const tMargin = t.users ? 1.96 * Math.sqrt((t.rate * (1 - t.rate)) / t.users) : 0;
+  const ti = rateInterval(t.users, t.conversions);
   const target = exp.targetRate;
   const targetNote =
     target === null
       ? "No target set"
-      : t.rate - tMargin >= target
+      : ti.low >= target
         ? `Treatment at ${rate(t.rate)}: reached`
-        : t.rate + tMargin < target
+        : ti.high < target
           ? `Treatment at ${rate(t.rate)}: short of it`
           : `Treatment at ${rate(t.rate)}: too close to call`;
+  // Treatment minus control in percentage points, with its 95% CI (the test's CI
+  // on the relative lift, scaled back by the control rate).
+  const diff = t.rate - summary.control.rate;
+  const diffLow = summary.ciLow * summary.control.rate;
+  const diffHigh = summary.ciHigh * summary.control.rate;
   const goal =
     target === null
       ? "Not set"
@@ -170,28 +176,32 @@ async function Review({ id }: { id: string }) {
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <SectionTitle id="results">Results so far: {metric}</SectionTitle>
               <span className="text-xs text-muted">
-                Days {days[0]?.day ?? 0} to {days.at(-1)?.day ?? 0}, all users, cumulative
+                {metricDefinition(exp.primaryMetric)} · all users, day {days[0]?.day ?? 0} to {days.at(-1)?.day ?? 0}
               </span>
             </div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
               <Tile
-                label="Relative lift (treatment ÷ control − 1)"
-                value={pct(summary.lift)}
-                note={`${points(summary.treatment.rate - summary.control.rate)} (${rate(summary.control.rate)} → ${rate(summary.treatment.rate)}), day 0 to today`}
+                label="Treatment"
+                value={rate(t.rate)}
+                note={`95% interval ${rate(ti.low)} to ${rate(ti.high)} · ${integer(t.users)} users`}
               />
               <Tile
-                label={exp.baselineRate === null ? "Target rate" : `Target rate (baseline ${rate(exp.baselineRate)})`}
+                label="Control"
+                value={rate(summary.control.rate)}
+                note={`${integer(summary.control.users)} users`}
+              />
+              <Tile
+                label={exp.baselineRate === null ? "Target (no baseline yet)" : `Target (baseline ${rate(exp.baselineRate)})`}
                 value={target === null ? "—" : rate(target)}
                 note={targetNote}
               />
-              <Tile label="95% CI on the lift" value={`${pct(summary.ciLow)} to ${pct(summary.ciHigh)}`} />
               <Tile
-                label="p-value"
-                value={pValue(summary.pValue)}
-                note={significant ? "Significant at 0.05" : "Not significant at 0.05"}
+                label="Treatment vs control"
+                value={points(diff)}
+                note={`95% CI ${points(diffLow)} to ${points(diffHigh)} · ${pValue(summary.pValue)}${significant ? ", significant" : ", not significant"}`}
               />
               <Tile
-                label="Users per arm"
+                label="Traffic split"
                 value={`${integer(summary.control.users)} / ${integer(summary.treatment.users)}`}
                 note={
                   summary.srm.mismatch ? (
@@ -202,15 +212,23 @@ async function Review({ id }: { id: string }) {
                 }
               />
             </div>
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-              <RateChart
-                data={rateData}
-                metric={metric}
-                target={target === null ? null : pctPoints(target)}
-                baseline={exp.baselineRate === null ? null : pctPoints(exp.baselineRate)}
-              />
-              <LiftChart data={liftData} />
-            </div>
+            <CumulativeRateChart
+              data={runningData}
+              metric={metric}
+              target={target === null ? null : pctPoints(target)}
+              baseline={exp.baselineRate === null ? null : pctPoints(exp.baselineRate)}
+            />
+            <details className="rounded-xl border border-line-soft px-4 py-3">
+              <summary className="cursor-pointer text-[13px] font-medium">Drill in: each day on its own</summary>
+              <div className="mt-3">
+                <RateChart
+                  data={rateData}
+                  metric={metric}
+                  target={target === null ? null : pctPoints(target)}
+                  baseline={exp.baselineRate === null ? null : pctPoints(exp.baselineRate)}
+                />
+              </div>
+            </details>
           </Card>
 
           <Card aria-labelledby="segments" className="flex flex-col gap-3">
@@ -222,24 +240,28 @@ async function Review({ id }: { id: string }) {
                     <th className="py-2 font-medium">Segment</th>
                     <th className="py-2 font-medium">Users</th>
                     <th className="py-2 font-medium">Control</th>
-                    <th className="py-2 font-medium">Treatment</th>
-                    <th className="py-2 text-right font-medium">Relative lift</th>
-                    <th className="py-2 text-right font-medium">95% CI</th>
+                    <th className="py-2 font-medium">Treatment (95% interval)</th>
+                    <th className="py-2 text-right font-medium">Difference</th>
                     <th className="py-2 text-right font-medium">p</th>
                   </tr>
                 </thead>
                 <tbody>
                   {[...segments, { segment: "all", ...summary }].map((s) => {
                     const sig = s.pValue < SIGNIFICANCE;
+                    const si = rateInterval(s.treatment.users, s.treatment.conversions);
                     return (
                       <tr key={s.segment} className={`border-t border-line-soft ${s.segment === "all" ? "text-muted" : ""}`}>
                         <td className="py-2">{segmentLabel(s.segment)}</td>
                         <td>{integer(s.control.users + s.treatment.users)}</td>
                         <td>{rate(s.control.rate)}</td>
-                        <td>{rate(s.treatment.rate)}</td>
-                        <td className={`text-right ${sig ? "font-semibold" : ""}`}>{pct(s.lift)}</td>
-                        <td className="text-right">
-                          {pct(s.ciLow)} to {pct(s.ciHigh)}
+                        <td>
+                          {rate(s.treatment.rate)}{" "}
+                          <span className="text-xs text-muted">
+                            ({rate(si.low)} to {rate(si.high)})
+                          </span>
+                        </td>
+                        <td className={`text-right ${sig ? "font-semibold" : ""}`}>
+                          {points(s.treatment.rate - s.control.rate)}
                         </td>
                         <td className="text-right">{pValue(s.pValue).replace("p = ", "").replace("p ", "")}</td>
                       </tr>

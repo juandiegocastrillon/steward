@@ -23,6 +23,7 @@ export type ExperimentListItem = {
   baselineRate: number | null;
   targetRate: number | null;
   treatmentRate: number;
+  controlRate: number;
   startDay: number;
   decisionDay: number;
   lift: number;
@@ -76,6 +77,7 @@ export async function listExperiments(worldId: string): Promise<ExperimentListIt
       baselineRate: e.baselineRate,
       targetRate: e.targetRate,
       treatmentRate: s.treatment.rate,
+      controlRate: s.control.rate,
       startDay: dateToDay(e.startDate),
       decisionDay: dateToDay(e.decisionDate),
       lift: s.lift,

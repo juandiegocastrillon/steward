@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cumulativeSeries, summarize, toMetricDays } from "./series";
+import { cumulativeRates, cumulativeSeries, rateInterval, summarize, toMetricDays } from "./series";
 import { dateToDay } from "./clock";
 import { twoProportionTest } from "./stats";
 
@@ -36,5 +36,24 @@ describe("series", () => {
     expect(s.revenuePerUser.treatment).toBeCloseTo(12.5 / 2100, 9);
     expect(s.srm.mismatch).toBe(false);
     expect(s.days).toBe(2);
+  });
+});
+
+describe("cumulative rates", () => {
+  const days = toMetricDays(rows, dateToDay);
+  it("pools users and conversions up to each day, with an interval on treatment", () => {
+    const r = cumulativeRates(days);
+    expect(r[0].treatment).toBeCloseTo(0.33, 9);
+    expect(r[1].treatment).toBeCloseTo(650 / 2100, 9);
+    expect(r[1].control).toBeCloseTo(610 / 2050, 9);
+    expect(r[1].treatmentLow).toBeLessThan(r[1].treatment);
+    expect(r[1].treatmentHigh).toBeGreaterThan(r[1].treatment);
+    expect(r[1].pValue).toBeCloseTo(summarize(days).pValue, 9);
+  });
+  it("rateInterval narrows with more users", () => {
+    const small = rateInterval(100, 30);
+    const big = rateInterval(10000, 3000);
+    expect(big.high - big.low).toBeLessThan(small.high - small.low);
+    expect(rateInterval(0, 0)).toEqual({ rate: 0, low: 0, high: 0 });
   });
 });

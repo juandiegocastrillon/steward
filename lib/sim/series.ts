@@ -85,3 +85,41 @@ export function toMetricDays(
   }
   return [...byDate.values()].sort((a, b) => a.day - b.day);
 }
+
+// A 95% interval on one arm's rate (normal approximation).
+export function rateInterval(users: number, conversions: number): { rate: number; low: number; high: number } {
+  const rate = users ? conversions / users : 0;
+  const margin = users ? 1.96 * Math.sqrt((rate * (1 - rate)) / users) : 0;
+  return { rate, low: Math.max(0, rate - margin), high: Math.min(1, rate + margin) };
+}
+
+export type CumulativeRatePoint = {
+  day: number;
+  control: number;
+  treatment: number;
+  treatmentLow: number;
+  treatmentHigh: number;
+  pValue: number;
+};
+
+// Each arm's rate over all users from the first day to the end of each day: the
+// running total a product goal is measured on, with a 95% interval on treatment.
+export function cumulativeRates(days: readonly MetricDay[]): CumulativeRatePoint[] {
+  const c = { users: 0, conversions: 0 };
+  const t = { users: 0, conversions: 0 };
+  return days.map((d) => {
+    c.users += d.control.users;
+    c.conversions += d.control.conversions;
+    t.users += d.treatment.users;
+    t.conversions += d.treatment.conversions;
+    const ti = rateInterval(t.users, t.conversions);
+    return {
+      day: d.day,
+      control: c.users ? c.conversions / c.users : 0,
+      treatment: ti.rate,
+      treatmentLow: ti.low,
+      treatmentHigh: ti.high,
+      pValue: twoProportionTest(c, t).pValue,
+    };
+  });
+}

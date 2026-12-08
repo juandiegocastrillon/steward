@@ -14,6 +14,19 @@ export const METRIC_LABELS: Record<string, string> = {
   revenue: "Revenue per user",
 };
 
+// What each primary metric's rate counts. All six are rates over the users the test
+// has exposed: the aggregate a goal is set on.
+export const METRIC_DEFINITIONS: Record<string, string> = {
+  activation: "Share of new workspaces that create and share a first note in week one",
+  annual_upgrade: "Share of monthly customers who switch to an annual plan",
+  weekly_note_revisit: "Share of users who reopen a note they wrote in the past week",
+  paid_conversion: "Share of trials that convert to paid",
+  search_success: "Share of searches that end in an opened note",
+  next_day_return: "Share of new users who come back the next day",
+};
+
+export const metricDefinition = (m: string) => METRIC_DEFINITIONS[m] ?? metricLabel(m);
+
 export const STATUS_LABELS: Record<string, string> = {
   running: "Running",
   ready_for_review: "Ready for review",

@@ -22,8 +22,9 @@ Home, Review and Setup are built from the design canvas. They are React Server C
 - [x] **Home** `/`: "Ready for review" cards on decision day; a Running table with mode badge, "Day N of 14", primary metric so far (lift, p or "not yet significant"), Monitor column and flag link; a Decided list once there are calls; the Monitor feed. Budget meter placeholder ("$0.00 of $3.00 today") and the access-code box (posts to `/api/access`) sit in the sidebar.
 - [x] **Review** `/experiments/[id]`:
   - Header: primary metric, goal (baseline → target rate) and guardrails.
-  - Recharts: daily rate by arm with baseline and target lines, and cumulative lift with its 95% CI band and a zero line (novelty fade, early-peeking trap).
-  - Results summary (relative lift with the gap in points, target rate, CI, p, users per arm, sample-ratio check), segment table, guardrails: p95 latency by arm, tickets per day by category with samples, revenue per user.
+  - Results in hard numbers, not relative lift: treatment rate with its 95% interval, control rate, target (reached, short, or too close to call), treatment minus control in points with its CI and p, and the traffic split. Each primary metric is a rate over the users exposed so far, and a one-line definition says what it counts.
+  - Recharts: the running rate of each arm from day 0 to each day (the aggregate a goal is set on), with a 95% band on treatment and baseline and target lines; a collapsed drill-in shows each day on its own (novelty fade, early-peeking trap).
+  - Segment table in hard numbers (control, treatment with interval, difference in points, p), guardrails: p95 latency by arm, tickets per day by category with samples, revenue per user.
   - Empty slots for the recommendation card, Your decision, Monitor alerts and the live agent panel.
 - [x] **Setup** `/experiments/[id]/settings`: a plain form with baseline and target rate, Ask/Auto, Auto permissions (may stop, may extend, may launch, up to N%), confidence threshold, guardrails, decision date, flag picker and "Context for Claude". Saves via `PATCH /api/experiments/[id]` with Zod validation (`lib/experiments.ts`, shared with the form).
 - [x] **About panel** (sidebar): says the world is simulated and the traps are planted, and that only Run agent now costs money.

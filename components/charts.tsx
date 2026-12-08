@@ -60,7 +60,7 @@ export function RateChart({
 }) {
   const marks = [target, baseline].filter((v): v is number => v !== null);
   return (
-    <Frame title={`${metric}: daily rate by arm`} note="Each point is one day's users">
+    <Frame title={`${metric}: each day on its own`} note="Each point is only that day's users">
       <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
         <XAxis dataKey="day" tickFormatter={dayTick} tick={AXIS} />
@@ -98,28 +98,62 @@ export function RateChart({
   );
 }
 
-export function LiftChart({
+// The aggregate view: each arm's rate over all users so far, with a 95% band on
+// treatment and the goal's baseline and target lines.
+export function CumulativeRateChart({
   data,
+  metric,
+  target,
+  baseline,
 }: {
-  data: { day: number; lift: number; band: [number, number]; p: number }[];
+  data: { day: number; control: number; treatment: number; band: [number, number]; p: number }[];
+  metric: string;
+  target: number | null; // percent
+  baseline: number | null; // percent
 }) {
+  const marks = [target, baseline].filter((v): v is number => v !== null);
   return (
-    <Frame title="Cumulative lift with 95% CI" note="Significant while the band stays off zero">
+    <Frame title={`${metric}: running rate, day 0 to each day`} note="Shaded: 95% interval on treatment">
       <ComposedChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
         <XAxis dataKey="day" tickFormatter={dayTick} tick={AXIS} />
-        <YAxis tick={AXIS} tickFormatter={(v) => `${Math.round(v)}%`} width={48} />
+        <YAxis
+          tick={AXIS}
+          tickFormatter={(v) => `${Math.round(v * 10) / 10}%`}
+          domain={[
+            (min: number) => Math.floor(Math.min(min, ...marks)),
+            (max: number) => Math.ceil(Math.max(max, ...marks)),
+          ]}
+          width={48}
+        />
         <Tooltip
           labelFormatter={(d) => dayTick(Number(d))}
           formatter={(v, name, item) => {
-            if (name === "95% CI" && Array.isArray(v)) return `${v[0].toFixed(1)}% to ${v[1].toFixed(1)}%`;
-            if (name === "Lift") return `${Number(v).toFixed(1)}% (p = ${item.payload.p.toFixed(3)})`;
-            return String(v);
+            if (Array.isArray(v)) return `${v[0].toFixed(2)}% to ${v[1].toFixed(2)}%`;
+            if (name === "Treatment") return `${Number(v).toFixed(2)}% (vs control p = ${item.payload.p.toFixed(3)})`;
+            return `${Number(v).toFixed(2)}%`;
           }}
         />
-        <ReferenceLine y={0} stroke="#5e5d59" />
-        <Area type="monotone" dataKey="band" name="95% CI" fill={TREATMENT} fillOpacity={0.15} stroke="none" />
-        <Line type="monotone" dataKey="lift" name="Lift" stroke={TREATMENT} strokeWidth={2} dot={{ r: 2 }} />
+        <Legend wrapperStyle={{ fontSize: 12 }} />
+        {baseline !== null && (
+          <ReferenceLine
+            y={baseline}
+            stroke="#8f8d86"
+            strokeDasharray="2 3"
+            label={{ value: `Baseline ${baseline}%`, position: "insideBottomRight", fontSize: 11, fill: "#5e5d59" }}
+          />
+        )}
+        {target !== null && (
+          <ReferenceLine
+            y={target}
+            stroke="#1f5b99"
+            strokeDasharray="5 4"
+            label={{ value: `Target ${target}%`, position: "insideTopRight", fontSize: 11, fill: "#1f5b99" }}
+          />
+        )}
+        <Area type="monotone" dataKey="band" name="Treatment 95% interval" fill={TREATMENT} fillOpacity={0.15} stroke="none" legendType="none" />
+        <Line type="monotone" dataKey="control" name="Control" stroke={CONTROL} strokeWidth={2} dot={false} />
+        <Line type="monotone" dataKey="treatment" name="Treatment" stroke={TREATMENT} strokeWidth={2} dot={{ r: 2 }} />
       </ComposedChart>
     </Frame>
   );
