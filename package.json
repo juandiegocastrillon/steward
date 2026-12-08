@@ -37,6 +37,6 @@
   },
   "packageManager": "pnpm@12.26.0",
   "engines": {
-    "node": ">=20.9"
+    "node": "24.x"
   }
 }
