@@ -114,6 +114,16 @@ async function Review({ id }: { id: string }) {
         <h1 className="m-0 font-serif text-[32px] font-medium">{exp.name}</h1>
         <FlagLink experimentId={id} flagKey={exp.flagKey} />
         <div className="text-muted">Hypothesis: {exp.hypothesis}</div>
+        <dl className="m-0 flex flex-wrap gap-x-6 gap-y-1">
+          <div className="flex gap-1.5">
+            <dt className="text-muted">Primary metric</dt>
+            <dd className="m-0 font-medium">{metric}</dd>
+          </div>
+          <div className="flex gap-1.5">
+            <dt className="text-muted">Guardrails</dt>
+            <dd className="m-0">{exp.guardrails.length ? exp.guardrails.map(metricLabel).join(", ") : "none set"}</dd>
+          </div>
+        </dl>
       </header>
 
       <div className="flex flex-wrap items-start gap-6">
