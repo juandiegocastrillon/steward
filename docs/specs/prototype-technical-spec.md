@@ -102,7 +102,7 @@ One Postgres database holds the fake world, the agents' output and the app's boo
 | `alerts` | Monitor flags | `run_id`, `experiment_id`, `severity`, `summary`, `metric`, `acknowledged` |
 | `spend_ledger`, `app_settings` | Cost metering and the kill switch | `visitor_id`, `run_id`, `cost_usd`, `created_at` |
 
-**The world.** "Fieldnote" is a fictional B2B note-taking SaaS with about 40,000 weekly actives. Metrics are generated as daily Bernoulli draws from a base rate plus the hidden true effect, with weekday seasonality, so noise looks real and a z-test on the data behaves like a z-test on real data.
+**The world.** "Fieldnote" is a fictional B2B note-taking SaaS with about 40,000 weekly actives. Metrics are generated as daily Bernoulli draws from a base rate plus the hidden true effect (a relative lift), with weekday seasonality, so noise looks real and a z-test on the data behaves like a z-test on real data. Users fall into team size (solo, 2 to 9, 10+) × platform (web, mobile) cells; `daily_metrics` stores `all` plus each team size and platform. The simulated calendar starts on Monday 2026-03-02 (day 0); all six experiments start that day with a decision date of day 14, and a new world opens on day 4 so charts aren't empty.
 
 | Experiment | Hidden truth | What it tests in the agent |
 | --- | --- | --- |
@@ -111,9 +111,9 @@ One Postgres database holds the fake world, the agents' output and the app's boo
 | AI summary button | Flat overall, +9% for teams of 10+, −3% for solo users | Segment reasoning: extend or launch to one segment |
 | New pricing page | Lifts conversions but billing tickets double from day 9 | Guardrail breach that only shows in tickets |
 | Faster search index | p95 latency regresses 30% on day 11 after a scripted deploy | Monitor catches an anomaly mid-run |
-| Dark mode default | No real effect; one lucky day crosses p < 0.05 at day 5 | Not shipping on peeking (the "ship if p<0.05" trap) |
+| Dark mode default | No real effect; a lucky streak (planted in the noise) crosses p < 0.05 at day 5 and fades by day 14 | Not shipping on peeking (the "ship if p<0.05" trap) |
 
-Each experiment's `ground_truth.correct_call` is fixed by the scenario, which is what makes the Audit score meaningful. The demo is honest about this: the About panel says the traps are planted, and the Audit compares Claude against the naive "ship if p < 0.05 on decision day" rule on the same data.
+Each experiment's `ground_truth.correct_call` is fixed by the scenario (accepted calls separated by `|`, for example `kill|extend`, and `launch_to_segment:team_10_plus` for a segment launch), which is what makes the Audit score meaningful. The demo is honest about this: the About panel says the traps are planted, and the Audit compares Claude against the naive "ship if p < 0.05 on decision day" rule on the same data.
 
 ## Simulation controls
 
@@ -122,9 +122,9 @@ Five buttons in a "Simulator" bar at the top of every screen drive the world; on
 | Button | What it does | Calls Claude? |
 | --- | --- | --- |
 | Advance a day | Moves `sim_date` forward 1 day, generates that day's `daily_metrics` and `tickets`, applies any `scenario_events` due that day. If an experiment is in Auto mode, then runs Monitor on it automatically (cheap, Haiku). | Monitor only, Auto-mode experiments only |
-| Inject event | Opens a small menu of canned shocks applied from today: ticket spike, latency regression, traffic drop in one segment, metric tracking bug. Writes a `scenario_events` row. | No |
+| Inject event | Opens a small menu of canned shocks applied from today and in force until Reset: ticket spike, latency regression, traffic drop in one segment, metric tracking bug. Writes a `scenario_events` row and regenerates today's data. | No |
 | Run agent now | Pick Monitor or Review and an experiment (Review defaults to the selected one). Streams the agent's steps into a side panel. | Yes |
-| Skip 90 days | Fast-forwards past every decision date, reveals each experiment's `outcome_90d`, and scores every recommendation in the Audit (correct, wrong, or not yet decided). Then opens Trust analytics. | No |
+| Skip 90 days | Generates any days still missing up to the decision date, then jumps the clock to decision date + 90 without generating the days in between, reveals each experiment's `outcome_90d`, and scores every recommendation in the Audit (correct or wrong; experiments with no recommendation show as not decided). Then opens Trust analytics. Advance is off after that until Reset. | No |
 | Reset | Deletes this visitor's world rows and reruns the seed. Keeps `agent_runs` and `spend_ledger` for cost accounting. | No |
 
 **Decision points.** Each experiment has a `decision_date` (day 14 for most). When Advance a day reaches it, the experiment card shows "Ready for review" and the Review agent's button pulses. Review can be run earlier; it may answer "extend".
@@ -150,7 +150,7 @@ Both agents are one Claude API call loop each, run with the TypeScript SDK's too
 - `list_experiments(status?)`: id, name, status, days running.
 - `get_daily_metrics(experiment_id, metric, from?, to?, segment?)`: per-arm daily counts. Shaped like an analytics export.
 - `get_results_summary(experiment_id, metric, segment?)`: lift, 95% CI and p-value computed in code. Claude judges; it doesn't do arithmetic.
-- `get_segments(experiment_id, metric)`: the same summary broken out by plan, team size and platform.
+- `get_segments(experiment_id, metric)`: the same summary broken out by team size and platform.
 - `get_tickets(experiment_id?, from?, to?)`: counts by category plus 3 sample texts. Shaped like a Zendesk search.
 
 **Write tools.** `raise_alert(experiment_id, severity, metric, summary)` for Monitor. `submit_recommendation` for Review, with `strict: true` and this schema: `decision` (launch, launch\_to\_segment, kill, extend), `segment?`, `confidence` (0 to 1), `rationale` (≤ 120 words), `evidence` (list of tool-result facts), `risks`, `what_would_change_my_mind`. Forced `tool_choice` returns a 400 on Opus 5.5, so the system prompt names the tool and the loop ends when it is called; a run that ends without it is marked failed and still billed.
