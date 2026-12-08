@@ -105,6 +105,7 @@ async function main() {
     auto_permissions: { ...DEFAULT_AUTO_PERMISSIONS, may_launch: true, max_launch_pct: 25 },
     auto_confidence_threshold: 0.9,
     guardrails: ["support_tickets"],
+    target_lift: 0.03,
     decision_day: 14,
     flag_key: before!.flagKey,
     context_for_claude: "sim-check",

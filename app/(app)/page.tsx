@@ -20,6 +20,7 @@ function Result({ e }: { e: ExperimentListItem }) {
   return (
     <span>
       {metricLabel(e.primaryMetric)} <strong>{pct(e.lift)}</strong>{" "}
+      <span className="text-muted">of {pct(e.targetLift, 0)} target</span>{" "}
       <span className="text-muted">
         ({significant ? pValue(e.pValue) : e.status === "running" ? "not yet significant" : "not significant"})
       </span>

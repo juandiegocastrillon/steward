@@ -16,6 +16,7 @@ import { metricLabel } from "@/lib/labels";
 const field =
   "h-11 box-border rounded-[10px] border border-line-strong bg-white px-3 text-ink disabled:opacity-60";
 const THRESHOLDS = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95];
+const TARGETS = [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.12, 0.15, 0.2, 0.25, 0.3];
 
 export function SettingsForm({
   experimentId,
@@ -179,6 +180,25 @@ export function SettingsForm({
             ))}
           </div>
         </fieldset>
+
+        <label className="flex flex-col gap-1.5">
+          <span className="font-medium">Target lift on the primary metric</span>
+          <select
+            className={`${field} max-w-xs`}
+            disabled={locked}
+            value={s.target_lift}
+            onChange={(e) => set("target_lift", Number(e.target.value))}
+          >
+            {(TARGETS.includes(s.target_lift) ? TARGETS : [...TARGETS, s.target_lift].sort((a, b) => a - b)).map((t) => (
+              <option key={t} value={t}>
+                +{Math.round(t * 1000) / 10}% relative
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-muted">
+            What the hypothesis promised. The Review screen measures the result against it.
+          </span>
+        </label>
 
         <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5">
           <label className="flex flex-col gap-1.5">

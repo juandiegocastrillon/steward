@@ -266,6 +266,7 @@ export async function updateSettings(worldId: string, experimentId: string, s: S
         autoPermissions: s.auto_permissions,
         autoConfidenceThreshold: s.auto_confidence_threshold,
         guardrails: s.guardrails,
+        targetLift: s.target_lift,
         decisionDate: dayToDate(s.decision_day),
         flagKey: s.flag_key,
         contextForClaude: s.context_for_claude,

@@ -33,6 +33,7 @@ export const settingsSchema = z
     auto_permissions: autoPermissionsSchema,
     auto_confidence_threshold: z.number().min(0.5).max(0.95),
     guardrails: z.array(z.enum(GUARDRAILS)).max(GUARDRAILS.length),
+    target_lift: z.number().min(0.005).max(0.5),
     decision_day: z.int().min(DECISION_DAY_MIN).max(DECISION_DAY_MAX),
     flag_key: z.string().min(1).max(100),
     context_for_claude: z.string().max(4000),

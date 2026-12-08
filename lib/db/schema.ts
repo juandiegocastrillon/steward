@@ -65,6 +65,8 @@ export const experiments = pgTable(
     name: text().notNull(),
     hypothesis: text().notNull(),
     primaryMetric: text().notNull(),
+    // The relative lift on the primary metric the hypothesis is aiming for (0.05 = +5%).
+    targetLift: real().notNull().default(0.05),
     guardrails: jsonb().notNull().default([]),
     flagKey: text().notNull(),
     mode: text().notNull().default("ask"), // ask | auto

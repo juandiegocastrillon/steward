@@ -12,6 +12,7 @@ const valid: Settings = {
   auto_permissions: { may_stop: true, may_extend: false, may_launch: true, max_launch_pct: 25 },
   auto_confidence_threshold: 0.85,
   guardrails: ["support_tickets", "latency_p95"],
+  target_lift: 0.03,
   decision_day: 21,
   flag_key: "dark_mode_default",
   context_for_claude: "A webinar on day 10 brings large-workspace trials.",

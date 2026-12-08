@@ -12,6 +12,7 @@ Home, Review and Setup are built from the design canvas. They are React Server C
 - **Shell.** `app/(app)/layout.tsx` wraps every signed-in page: a left sidebar (nav with Trust analytics greyed until step 8, budget meter, access-code box, simulated sources, About panel, sign out) and the Simulator bar on top. `lib/session.ts` `currentWorld()` (cached per request) waits for the request with `connection()`, redirects signed-out visitors, and seeds the world on first visit.
 - **Always fresh.** `cacheComponents` is on, so there is no `dynamic = "force-dynamic"` segment config: each world-dependent part awaits `connection()` inside `<Suspense>`, which keeps the page shell static and the world data per request.
 - **Flag links** open the flag on the experiment's Setup page (rollout and variants), not a fake Amplitude URL that would 404.
+- **Target.** Each experiment has a `target_lift` (new column, migration `0003`): the relative lift its hypothesis aims for, set before the test and separate from the hidden truth (checklist +5%, banner +15%, AI summary +5%, pricing +8%, search +3%, dark mode +3%). Review shows it in the header, as a tile saying whether the CI has reached or ruled it out, and as a dashed line on the cumulative lift chart; Home shows "of +N% target"; Setup edits it.
 - **Settings.** `auto_permissions` is `{may_stop, may_extend, may_launch, max_launch_pct ∈ 10/25/50/100}`; the confidence threshold is 50 to 95%; the decision date is day 7 to 28. The seed writes the defaults (Ask, may stop, may extend, may not launch, 50%, 80%), so Reset restores them. Saving runs under the world lock, re-derives the status (a decision date that has passed makes the experiment ready for review, a later one makes it running again) and is refused after Skip 90 days.
 
 ## Tasks
@@ -20,10 +21,11 @@ Home, Review and Setup are built from the design canvas. They are React Server C
 - [x] **Simulator bar** (`components/simulator-bar.tsx`, client): Advance a day, Inject event (small menu, defaulting to the experiment on screen), Run agent now (disabled until step 6), Skip 90 days, Reset (with an inline "Yes, reset" confirm, not `confirm()`). It has a dashed border and a "Simulator" label, shows the day and sim date, and calls `router.refresh()` after each action. Replaces the step 3 bar.
 - [x] **Home** `/`: "Ready for review" cards on decision day; a Running table with mode badge, "Day N of 14", primary metric so far (lift, p or "not yet significant"), Monitor column and flag link; a Decided list once there are calls; the Monitor feed. Budget meter placeholder ("$0.00 of $3.00 today") and the access-code box (posts to `/api/access`) sit in the sidebar.
 - [x] **Review** `/experiments/[id]`:
-  - Recharts: daily rate by arm, and cumulative lift with its 95% CI band and a zero line (novelty fade, early-peeking trap).
-  - Results summary (lift, CI, p, users per arm, sample-ratio check), segment table, guardrails: p95 latency by arm, tickets per day by category with samples, revenue per user.
+  - Header: primary metric, target lift and guardrails.
+  - Recharts: daily rate by arm, and cumulative lift with its 95% CI band, a zero line and the target line (novelty fade, early-peeking trap).
+  - Results summary (relative lift with the gap in points, target, CI, p, users per arm, sample-ratio check), segment table, guardrails: p95 latency by arm, tickets per day by category with samples, revenue per user.
   - Empty slots for the recommendation card, Your decision, Monitor alerts and the live agent panel.
-- [x] **Setup** `/experiments/[id]/settings`: a plain form with Ask/Auto, Auto permissions (may stop, may extend, may launch, up to N%), confidence threshold, guardrails, decision date, flag picker and "Context for Claude". Saves via `PATCH /api/experiments/[id]` with Zod validation (`lib/experiments.ts`, shared with the form).
+- [x] **Setup** `/experiments/[id]/settings`: a plain form with target lift, Ask/Auto, Auto permissions (may stop, may extend, may launch, up to N%), confidence threshold, guardrails, decision date, flag picker and "Context for Claude". Saves via `PATCH /api/experiments/[id]` with Zod validation (`lib/experiments.ts`, shared with the form).
 - [x] **About panel** (sidebar): says the world is simulated and the traps are planted, and that only Run agent now costs money.
 
 ## Files

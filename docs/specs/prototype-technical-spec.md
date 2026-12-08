@@ -91,7 +91,7 @@ One Postgres database holds the fake world, the agents' output and the app's boo
 | --- | --- | --- |
 | `visitors` | One per GitHub account, from the Neon Auth session | `id`, `auth_user_id`, `has_access`, `is_admin`, `created_at`, `last_seen` |
 | `worlds` | One per visitor: the simulated clock | `id`, `sim_date`, `seed_version` |
-| `experiments` | The 6 experiments and their settings form | `id`, `name`, `hypothesis`, `primary_metric`, `guardrails` (json), `flag_key`, `mode` (ask / auto), `auto_permissions` (json: `may_stop`, `may_extend`, `may_launch`, `max_launch_pct`), `auto_confidence_threshold`, `context_for_claude` (text), `status`, `start_date`, `decision_date` |
+| `experiments` | The 6 experiments and their settings form | `id`, `name`, `hypothesis`, `primary_metric`, `target_lift` (the relative lift the hypothesis aims for), `guardrails` (json), `flag_key`, `mode` (ask / auto), `auto_permissions` (json: `may_stop`, `may_extend`, `may_launch`, `max_launch_pct`), `auto_confidence_threshold`, `context_for_claude` (text), `status`, `start_date`, `decision_date` |
 | `flags` | Simulated feature flags | `key`, `rollout_pct`, `variants`, `updated_by` |
 | `daily_metrics` | One row per experiment, arm, segment and day | `experiment_id`, `date`, `arm`, `segment`, `users`, `conversions`, `revenue`, `latency_p95` |
 | `tickets` | Support tickets tagged to experiments | `date`, `experiment_id`, `category`, `count`, `sample_text` |
@@ -168,8 +168,8 @@ The app has the four screens from the [design canvas](https://claude.ai/artifact
 | Screen | Path | Shows |
 | --- | --- | --- |
 | Experiments home | `/` | Today's date, experiments ready for review (cards) and running (table: mode, days running, primary metric so far, alert count, link to flag), the Monitor feed |
-| Setup | `/experiments/[id]/settings` | The settings form: flag picker (the flag's rollout and variants), Ask/Auto, Auto permissions, confidence threshold, guardrails, decision date (day 7 to 28), Context for Claude |
-| Review | `/experiments/[id]` | Results summary (lift, CI, p, sample-ratio check), daily rate by arm and cumulative lift with its CI by day, segment table, guardrails (p95 latency, tickets with samples, revenue per user), Monitor alerts, latest recommendation with Agree / Override, live agent panel |
+| Setup | `/experiments/[id]/settings` | The settings form: flag picker (the flag's rollout and variants), target lift, Ask/Auto, Auto permissions, confidence threshold, guardrails, decision date (day 7 to 28), Context for Claude |
+| Review | `/experiments/[id]` | Primary metric, target lift and guardrails in the header; results summary (relative lift with its gap in points, target and where the CI stands against it, CI, p, sample-ratio check), daily rate by arm and cumulative lift with its CI and the target line by day, segment table, guardrails (p95 latency, tickets with samples, revenue per user), Monitor alerts, latest recommendation with Agree / Override, live agent panel |
 | Trust analytics | `/trust` | The Audit table, track record %, team agreement %, a calibration chart (confidence bucket vs. share correct), and Claude vs. the "ship if p<0.05" baseline |
 
 | Route | Method | Who | Does |

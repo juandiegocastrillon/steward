@@ -71,15 +71,22 @@ export function RateChart({
 
 export function LiftChart({
   data,
+  target,
 }: {
   data: { day: number; lift: number; band: [number, number]; p: number }[];
+  target: number; // in percent
 }) {
   return (
     <Frame title="Cumulative lift with 95% CI" note="Significant while the band stays off zero">
       <ComposedChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
         <XAxis dataKey="day" tickFormatter={dayTick} tick={AXIS} />
-        <YAxis tick={AXIS} tickFormatter={(v) => `${v}%`} width={48} />
+        <YAxis
+          tick={AXIS}
+          tickFormatter={(v) => `${Math.round(v)}%`}
+          width={48}
+          domain={[(min: number) => Math.floor(Math.min(min, 0)), (max: number) => Math.ceil(Math.max(max, target * 1.2))]}
+        />
         <Tooltip
           labelFormatter={(d) => dayTick(Number(d))}
           formatter={(v, name, item) => {
@@ -89,6 +96,12 @@ export function LiftChart({
           }}
         />
         <ReferenceLine y={0} stroke="#5e5d59" />
+        <ReferenceLine
+          y={target}
+          stroke="#1f5b99"
+          strokeDasharray="5 4"
+          label={{ value: `Target +${target}%`, position: "insideTopRight", fontSize: 11, fill: "#1f5b99" }}
+        />
         <Area type="monotone" dataKey="band" name="95% CI" fill={TREATMENT} fillOpacity={0.15} stroke="none" />
         <Line type="monotone" dataKey="lift" name="Lift" stroke={TREATMENT} strokeWidth={2} dot={{ r: 2 }} />
       </ComposedChart>
