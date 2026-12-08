@@ -48,6 +48,12 @@ export function pct(x: number, digits = 1): string {
   return `${x > 0 ? "+" : x < 0 ? "−" : ""}${v.replace("-", "")}%`;
 }
 
+// +0.7 pts (an absolute difference between two rates)
+export function points(x: number, digits = 1): string {
+  const v = Math.abs(x * 100).toFixed(digits);
+  return `${x > 0 ? "+" : x < 0 ? "−" : ""}${v} pts`;
+}
+
 // 31.2% (a rate)
 export const rate = (x: number, digits = 1) => `${(x * 100).toFixed(digits)}%`;
 

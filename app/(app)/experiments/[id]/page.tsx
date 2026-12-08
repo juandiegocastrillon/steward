@@ -15,6 +15,7 @@ import {
   integer,
   metricLabel,
   pct,
+  points,
   pValue,
   rate,
   segmentLabel,
@@ -141,9 +142,9 @@ async function Review({ id }: { id: string }) {
             </div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
               <Tile
-                label="Lift (treatment vs control)"
+                label="Relative lift (treatment ÷ control − 1)"
                 value={pct(summary.lift)}
-                note={`${rate(summary.control.rate)} → ${rate(summary.treatment.rate)}`}
+                note={`${points(summary.treatment.rate - summary.control.rate)} (${rate(summary.control.rate)} → ${rate(summary.treatment.rate)}), day 0 to today`}
               />
               <Tile label="95% CI on the lift" value={`${pct(summary.ciLow)} to ${pct(summary.ciHigh)}`} />
               <Tile
@@ -179,7 +180,7 @@ async function Review({ id }: { id: string }) {
                     <th className="py-2 font-medium">Users</th>
                     <th className="py-2 font-medium">Control</th>
                     <th className="py-2 font-medium">Treatment</th>
-                    <th className="py-2 text-right font-medium">Lift</th>
+                    <th className="py-2 text-right font-medium">Relative lift</th>
                     <th className="py-2 text-right font-medium">95% CI</th>
                     <th className="py-2 text-right font-medium">p</th>
                   </tr>
