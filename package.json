@@ -9,7 +9,9 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "node -e \"console.log('db:seed is filled in by step 3')\"",
+    "db:migrate:prod": "DB_ENV=production drizzle-kit migrate",
+    "db:seed": "tsx --env-file=.env.development.local scripts/seed.ts",
+    "sim:check": "tsx --env-file=.env.development.local scripts/sim-check.ts",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
@@ -33,6 +35,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
   },
