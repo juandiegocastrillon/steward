@@ -9,9 +9,10 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "tsx --env-file=.env.local scripts/seed.ts",
-    "test": "vitest run --passWithNoTests",
-    "sim:check": "tsx --env-file=.env.local scripts/sim-check.ts"
+    "db:migrate:prod": "DB_ENV=production drizzle-kit migrate",
+    "db:seed": "tsx --env-file=.env.development.local scripts/seed.ts",
+    "sim:check": "tsx --env-file=.env.development.local scripts/sim-check.ts",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

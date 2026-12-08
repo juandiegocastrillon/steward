@@ -48,7 +48,7 @@ Only the agent routes call Claude, and each one passes the guard first. The agen
 | --- | --- | --- |
 | Framework | Next.js (App Router), TypeScript, Tailwind | Pages and API in one deploy; the design canvas maps to React components |
 | Hosting | Vercel, Hobby or Pro | Git-push deploys and preview URLs; functions default to a 300 s limit with fluid compute |
-| Database | Neon Postgres via Vercel Marketplace, Drizzle ORM | Free tier, credentials injected as env vars, row locks for concurrency |
+| Database | Neon Postgres via Vercel Marketplace, Drizzle ORM; production and previews use the main branch, local work a `dev` branch | Free tier, credentials injected as env vars, row locks for concurrency, cheap copy-on-write branch for testing |
 | Access | GitHub sign-in (Neon Auth) for identity, plus one access code in a signed cookie for agent runs | Sign-in gives each reviewer a stable world across browsers; reviewers' GitHub names aren't known ahead of time, so a shared code, not an allowlist, keeps the public from spending |
 | Models | `@anthropic-ai/sdk` tool runner, Claude Opus 5.5 and Claude Haiku 5.5 | Real tool use against the simulated connectors |
 | Charts | Recharts | Metric-by-day and calibration charts |
@@ -205,7 +205,7 @@ The build is about 6 hours in eight steps, ordered so a working, hosted, gated a
 
 **Repo layout.** `app/` (pages and route handlers), `lib/db/` (Drizzle schema, seed), `lib/sim/` (clock, generators, events), `lib/agents/` (prompts, tools, runner, guard), `lib/access.ts`, `scripts/eval.ts` (runs Review on every experiment at its decision day and prints accuracy against `ground_truth` and the p<0.05 baseline).
 
-**Run docs (README).** Live link and how to get access (sign in with GitHub, then open the link with the access code from the email). Local run: clone, `cp .env.example .env.local`, fill the variables it lists, `pnpm install`, `pnpm db:migrate && pnpm db:seed`, `pnpm dev`. A "Suggested 5-minute tour" that walks the reviewer to each trap, and the cost-control summary.
+**Run docs (README).** Live link and how to get access (sign in with GitHub, then open the link with the access code from the email). Local run: clone, `cp .env.example .env.local`, fill the variables it lists, put a Neon `dev` branch's URLs in `.env.development.local`, `pnpm install`, `pnpm db:migrate && pnpm db:seed`, `pnpm dev`. Production migrations are `pnpm db:migrate:prod`. A "Suggested 5-minute tour" that walks the reviewer to each trap, and the cost-control summary.
 
 **Risks**
 

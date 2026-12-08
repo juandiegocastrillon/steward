@@ -75,3 +75,4 @@ All four go through `simRoute` (`lib/sim/route.ts`): 401 when signed out, then t
 
 - The 60 per visitor per hour rate limit on these routes lands in step 5.
 - No schema change: `correct_call` alternatives fit in the existing text column.
+- Testing runs on a Neon `dev` branch, not production. `next dev`, `pnpm db:migrate`, `pnpm db:seed` and `pnpm sim:check` read its URLs from `.env.development.local` (and fail if it's missing); production migrations are `pnpm db:migrate:prod`.
