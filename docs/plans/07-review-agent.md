@@ -1,6 +1,6 @@
 # Step 7: Review agent
 
-**Time box:** 45 min · **Depends on:** step 6 · **Spec:** [Agents](../specs/prototype-technical-spec.md#agents), [Ask vs Auto](../specs/prototype-technical-spec.md#simulation-controls)
+**Depends on:** step 6 · **Spec:** [Agents](../specs/prototype-technical-spec.md#agents), [Ask vs Auto](../specs/prototype-technical-spec.md#simulation-controls)
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Step 3: Seed and simulator
 
-**Time box:** 75 min · **Depends on:** step 1 · **Spec:** [Data model and seeded scenario](../specs/prototype-technical-spec.md#data-model-and-seeded-scenario), [Simulation controls](../specs/prototype-technical-spec.md#simulation-controls)
+**Depends on:** step 1 · **Spec:** [Data model and seeded scenario](../specs/prototype-technical-spec.md#data-model-and-seeded-scenario), [Simulation controls](../specs/prototype-technical-spec.md#simulation-controls)
 
 ## Goal
 

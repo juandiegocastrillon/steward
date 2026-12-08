@@ -28,9 +28,11 @@ import {
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
-// One per browser, from the `visitor_id` cookie.
+// One per GitHub account, keyed by the Neon Auth user id. `id` is our own UUID
+// (and the world id), so the other tables don't depend on Neon Auth's id format.
 export const visitors = pgTable("visitors", {
-  id: uuid().primaryKey(),
+  id: uuid().primaryKey().defaultRandom(),
+  authUserId: text().unique(),
   hasAccess: boolean().notNull().default(false),
   isAdmin: boolean().notNull().default(false),
   createdAt: createdAt(),
@@ -231,6 +233,19 @@ export const spendLedger = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.visitorId, t.createdAt), index().on(t.createdAt)],
+);
+
+// Typed access-code tries, for the 10-per-visitor-per-hour limit on POST /api/access.
+export const accessAttempts = pgTable(
+  "access_attempts",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    visitorId: uuid()
+      .notNull()
+      .references(() => visitors.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.visitorId, t.createdAt)],
 );
 
 // App-wide settings, e.g. the `agents_enabled` kill switch.

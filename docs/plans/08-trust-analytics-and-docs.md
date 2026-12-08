@@ -1,6 +1,6 @@
 # Step 8: Trust analytics and docs
 
-**Time box:** 30 min · **Depends on:** step 7 · **Spec:** [Screens](../specs/prototype-technical-spec.md#screens-and-api-routes), [Build plan, deploy and risks](../specs/prototype-technical-spec.md#build-plan-deploy-and-risks)
+**Depends on:** step 7 · **Spec:** [Screens](../specs/prototype-technical-spec.md#screens-and-api-routes), [Build plan, deploy and risks](../specs/prototype-technical-spec.md#build-plan-deploy-and-risks)
 
 ## Goal
 
