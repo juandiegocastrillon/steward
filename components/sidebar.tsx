@@ -1,10 +1,9 @@
 import { AccessCodeForm } from "@/components/access-code-form";
 import { NavLinks } from "@/components/nav-links";
 import { SignOutButton } from "@/components/sign-in-button";
+import { VISITOR_DAILY_BUDGET_USD as DAILY_BUDGET } from "@/lib/agents/config";
+import { visitorSpentToday } from "@/lib/agents/guard";
 import { currentWorld } from "@/lib/session";
-
-// Budget numbers come from the cost guard in step 5; until then nothing is spent.
-const DAILY_BUDGET = 3;
 
 export function SidebarFrame({ children }: { children?: React.ReactNode }) {
   return (
@@ -26,7 +25,8 @@ export function SidebarFrame({ children }: { children?: React.ReactNode }) {
 
 export async function Sidebar() {
   const { visitor } = await currentWorld();
-  const spent = 0;
+  // Settled costs plus any run in progress at its reserved worst case.
+  const spent = await visitorSpentToday(visitor.id);
   const money = (n: number) => `$${n.toFixed(2)}`;
   return (
     <SidebarFrame>
@@ -36,7 +36,7 @@ export async function Sidebar() {
           You&apos;ve used <strong>{money(spent)}</strong> of {money(DAILY_BUDGET)}
         </div>
         <div role="img" aria-label={`${money(spent)} of ${money(DAILY_BUDGET)} used`} className="h-1.5 rounded-full bg-line">
-          <div className="h-1.5 rounded-full bg-clay" style={{ width: `${(spent / DAILY_BUDGET) * 100}%` }} />
+          <div className="h-1.5 rounded-full bg-clay" style={{ width: `${Math.min(100, (spent / DAILY_BUDGET) * 100)}%` }} />
         </div>
         {visitor.hasAccess ? (
           <div className="text-[13px] text-moss-ink">Agent runs unlocked</div>

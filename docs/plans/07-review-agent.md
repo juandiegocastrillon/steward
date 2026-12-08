@@ -4,12 +4,12 @@
 
 ## Goal
 
-An Opus agent makes the launch, kill or extend call for one experiment, with confidence, evidence and risks. Server code, not the model, decides whether to act on it under Ask or Auto mode. The PM can Agree or Override.
+A Sonnet agent makes the launch, kill or extend call for one experiment, with confidence, evidence and risks. Server code, not the model, decides whether to act on it under Ask or Auto mode. The PM can Agree or Override.
 
 ## Tasks
 
 ### Agent (`lib/agents/review.ts`)
-- [ ] Model `claude-opus-5-5`, effort `high`, adaptive thinking, `max_tokens` 8,000, cap of 8 tool calls. Server-side refusal fallback `fallbacks: "default"`.
+- [ ] Model `claude-sonnet-5-5`, effort `high`, adaptive thinking, `max_tokens` 8,000, cap of 8 tool calls. Server-side refusal fallback `fallbacks: "default"`.
 - [ ] Tools: the six read tools from step 6, plus `submit_recommendation` with `strict: true`:
   - `decision`: `launch` | `launch_to_segment` | `kill` | `extend`
   - `segment` (optional)
@@ -18,7 +18,7 @@ An Opus agent makes the launch, kill or extend call for one experiment, with con
   - `evidence`: a list of facts taken from tool results
   - `risks`
   - `what_would_change_my_mind`
-- [ ] Don't force `tool_choice` (Opus 5.5 returns a 400). Name the tool in the system prompt, end the loop when it's called, and mark a run that ends without it as `failed` (still billed).
+- [ ] Don't force `tool_choice` (Sonnet 5.5 returns a 400). Name the tool in the system prompt, end the loop when it's called, and mark a run that ends without it as `failed` (still billed).
 - [ ] System prompt rubric, in this order:
   1. Sample-ratio mismatch.
   2. Guardrails (tickets, latency) before the primary metric.

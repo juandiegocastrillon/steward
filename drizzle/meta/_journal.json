@@ -29,6 +29,13 @@
       "when": 1796699581030,
       "tag": "0003_experiment_target_rate",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796701241260,
+      "tag": "0004_cost_guard",
+      "breakpoints": true
     }
   ]
 }
