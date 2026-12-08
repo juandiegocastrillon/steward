@@ -1,6 +1,6 @@
 # Step 1: Skeleton and hosting
 
-**Time box:** 45 min · **Depends on:** nothing · **Spec:** [Architecture and stack](../specs/prototype-technical-spec.md#architecture-and-stack), [Data model](../specs/prototype-technical-spec.md#data-model-and-seeded-scenario)
+**Depends on:** nothing · **Spec:** [Architecture and stack](../specs/prototype-technical-spec.md#architecture-and-stack), [Data model](../specs/prototype-technical-spec.md#data-model-and-seeded-scenario)
 
 ## Goal
 

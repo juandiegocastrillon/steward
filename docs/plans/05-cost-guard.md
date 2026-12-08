@@ -1,6 +1,6 @@
 # Step 5: Cost guard
 
-**Time box:** 30 min · **Depends on:** step 2 · **Spec:** [Access and cost controls](../specs/prototype-technical-spec.md#access-and-cost-controls)
+**Depends on:** step 2 · **Spec:** [Access and cost controls](../specs/prototype-technical-spec.md#access-and-cost-controls)
 
 ## Goal
 
@@ -19,7 +19,7 @@ Every agent run passes one guard that checks access, the kill switch, budgets an
 
 ### Guard (`lib/agents/guard.ts`, extending step 2)
 Run in this order, returning a clear message for each failure:
-1. Access cookie → 403 "Agent runs need the access code".
+1. Signed in (from step 2) → 401 "Sign in with GitHub"; access cookie → 403 "Agent runs need the access code".
 2. `app_settings.agents_enabled` → 503 "Agents are paused".
 3. App budget: the sum of `spend_ledger` this month, plus the reservation, must stay ≤ $40 → 402.
 4. Visitor budget: the visitor's sum today (UTC), plus the reservation, must stay ≤ $3 → 402 "Daily budget used: resets at midnight UTC".

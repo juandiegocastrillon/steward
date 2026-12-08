@@ -14,7 +14,7 @@ The prototype is one hosted Next.js app where a signed-in reviewer drives a seed
 - Five controls: Advance a day, Inject event, Run agent now, Skip 90 days, Reset.
 - Two real agents on the Claude API with tool use: **Monitor** (Claude Haiku 5.5) flags anomalies; **Review** (Claude Opus 5.5) makes a structured recommendation with confidence.
 - Per-experiment **Ask/Auto** mode, the **Audit** (every call Claude made, scored after Skip 90 days) and **Trust analytics** (track record %, team agreement %, calibration).
-- Hosting on Vercel, an access code instead of sign-in, spend caps and rate limits.
+- Hosting on Vercel, GitHub sign-in for identity, an access code for agent runs, spend caps and rate limits.
 
 **Out of scope for v1**
 
@@ -30,11 +30,12 @@ One Next.js app on Vercel, one Neon Postgres database from the Vercel Marketplac
 flowchart LR
   B[Browser<br/>any visitor] --> MW
   subgraph V[Vercel: one Next.js app]
-    MW[Access middleware<br/>visitor and access cookies] --> P[Pages, server components<br/>Home, Review, Setup, Trust]
+    MW[Proxy<br/>GitHub session, access cookies] --> P[Pages, server components<br/>Home, Review, Setup, Trust]
     S[Simulator routes<br/>advance, inject, skip 90, reset]
-    A[Agent routes<br/>guard: access cookie, kill switch, budgets, rate limit, world lock<br/>tool runner: Monitor, Review]
+    A[Agent routes<br/>guard: sign-in, access cookie, kill switch, budgets, rate limit, world lock<br/>tool runner: Monitor, Review]
   end
   MW --> GH[Access code<br/>env var, sent by email]
+  MW --> NA[Neon Auth<br/>GitHub OAuth]
   P --> DB[(Neon Postgres<br/>world, ground truth, audit, spend ledger, sessions)]
   S --> DB
   A --> DB
@@ -48,19 +49,21 @@ Only the agent routes call Claude, and each one passes the guard first. The agen
 | Framework | Next.js (App Router), TypeScript, Tailwind | Pages and API in one deploy; the design canvas maps to React components |
 | Hosting | Vercel, Hobby or Pro | Git-push deploys and preview URLs; functions default to a 300 s limit with fluid compute |
 | Database | Neon Postgres via Vercel Marketplace, Drizzle ORM | Free tier, credentials injected as env vars, row locks for concurrency |
-| Access | One access code and a signed cookie, no sign-in | Reviewers' GitHub names aren't known; a shared code is enough to keep the public from spending |
+| Access | GitHub sign-in (Neon Auth) for identity, plus one access code in a signed cookie for agent runs | Sign-in gives each reviewer a stable world across browsers; reviewers' GitHub names aren't known ahead of time, so a shared code, not an allowlist, keeps the public from spending |
 | Models | `@anthropic-ai/sdk` tool runner, Claude Opus 5.5 and Claude Haiku 5.5 | Real tool use against the simulated connectors |
 | Charts | Recharts | Metric-by-day and calibration charts |
 
 ## Access and cost controls
 
-There is no sign-in. Anyone can open the site and use the simulator, but only a browser that has the access code can run an agent, and five limits cap spend. The hard ceiling is the $200 a month of API credit that comes with the Claude Ultra plan, so a bug or a leaked code can't spend past it.
+Visitors sign in with GitHub. Anyone with a GitHub account can sign in and use the simulator, but only a browser that has the access code can run an agent, and five limits cap spend. The hard ceiling is the $200 a month of API credit that comes with the Claude Ultra plan, so a bug or a leaked code can't spend past it.
 
-**Access code.** One secret, `ACCESS_CODE`, goes in the submission email as a link (`https://<app>/?code=…`). Middleware sees the `code` parameter, checks it in constant time, sets a signed httpOnly cookie (`steward_access`, 30 days, signed with `COOKIE_SECRET`) and redirects to the clean URL. A small form on the Run agent box accepts the code typed in, for anyone who gets the code without the link. Nobody's GitHub username is ever needed.
+**Sign-in.** GitHub OAuth through Neon Auth (`@neon/auth`, managed Better Auth already attached to the Neon project). Signed out, every page except the landing page at `/` redirects there, and it shows "Sign in with GitHub". The GitHub OAuth app's callback is `{NEON_AUTH_BASE_URL}/callback/github`, and the client ID and secret live in Neon Auth's settings, not the app. Neon Auth only accepts sign-ins from trusted domains: localhost is trusted by default, production is added by hand, and it refuses `*.vercel.app` wildcards, so a PR preview needs its branch URL added to test sign-in.
+
+**Access code.** One secret, `ACCESS_CODE`, goes in the submission email as a link (`https://<app>/?code=…`). The proxy (`proxy.ts`, Next 16's name for middleware) sees the `code` parameter, checks it in constant time, sets a signed httpOnly cookie (`steward_access`, 30 days, signed with `COOKIE_SECRET`) and redirects to the clean URL. A small form on the Run agent box accepts the code typed in, for anyone who gets the code without the link.
 
 **Without the code.** Visitors can use every button except Run agent now (and the automatic Monitor after Advance a day), and can open a pre-recorded Audit and agent transcript, so the product makes sense without spend. The cookie carries a hash of the code, so changing `ACCESS_CODE` in Vercel and redeploying locks out every existing cookie.
 
-**Isolation.** The first visit sets an anonymous `visitor_id` cookie, and each visitor gets their own world (`world_id` = `visitor_id`), seeded on first visit. Reviewers never see each other's state, and Reset only touches your own world. A daily Vercel cron deletes worlds untouched for 14 days.
+**Isolation.** Each GitHub account gets one `visitors` row (keyed by the Neon Auth user ID) and its own world (`world_id` = `visitor_id`), seeded on first visit, so the same world comes back on any browser. Reviewers never see each other's state, and Reset only touches your own world. A daily Vercel cron deletes worlds untouched for 14 days.
 
 | Control | Limit | Where it's enforced |
 | --- | --- | --- |
@@ -70,13 +73,13 @@ There is no sign-in. Anyone can open the site and use the simulator, but only a 
 | Rate limit | 1 concurrent run per visitor; 10 runs per visitor per hour; 60 runs per hour app-wide | Postgres row lock on the world, plus a count query on `agent_runs` |
 | Per-run ceiling | Review: `max_tokens` 8,000, 8 tool calls; Monitor: `max_tokens` 2,000, 6 tool calls | Tool-runner loop cap in code; Vercel `maxDuration` 120 s |
 
-Someone with the code can clear cookies to get a fresh per-visitor budget, which is why the app-wide budget and hourly limit sit above it.
+Someone with the code can sign in with a second GitHub account to get a fresh per-visitor budget, which is why the app-wide budget and hourly limit sit above it.
 
 **Metering.** After every model call, the server reads `usage` (input, output and cache-read tokens), prices it from a constant table (Claude Opus 5.5: $4 / $20 per million tokens in / out; Claude Haiku 5.5: $0.10 / $0.50) and writes a `spend_ledger` row. The Home screen shows "You've used $0.84 of $3.00 today". The budget check reserves the run's worst-case cost before calling the API and settles to the real cost after, so two quick clicks can't both slip under the cap.
 
 **Expected cost.** A Review run reads about 25,000 input tokens and writes about 3,000, so roughly $0.16. A Monitor run is about $0.003. A full reviewer session (5 to 10 Reviews plus Monitors) costs about $1 to $2, and the $200 monthly credit covers about 1,200 Review runs. Skip 90 days and Reset call no model.
 
-**Secrets.** `ANTHROPIC_API_KEY`, `ACCESS_CODE`, `ADMIN_CODE`, `COOKIE_SECRET` and `DATABASE_URL` live in Vercel env vars only; `.env.example` lists names without values. The API key is read only in server code, never shipped to the browser.
+**Secrets.** `ANTHROPIC_API_KEY`, `ACCESS_CODE`, `ADMIN_CODE`, `COOKIE_SECRET`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` and `DATABASE_URL` live in Vercel env vars only; `.env.example` lists names without values. The API key is read only in server code, never shipped to the browser.
 
 **Kill switch.** An `agents_enabled` flag in the `app_settings` table, flipped from a toggle that only a browser holding `ADMIN_CODE` sees, turns every run into an "agents paused" message at once. Vercel env var changes only apply after a redeploy, so the flag lives in the database. Revoking the Console key is the last resort.
 
@@ -86,7 +89,7 @@ One Postgres database holds the fake world, the agents' output and the app's boo
 
 | Table | Holds | Key columns |
 | --- | --- | --- |
-| `visitors` | One per browser, from the `visitor_id` cookie | `id`, `has_access`, `is_admin`, `created_at`, `last_seen` |
+| `visitors` | One per GitHub account, from the Neon Auth session | `id`, `auth_user_id`, `has_access`, `is_admin`, `created_at`, `last_seen` |
 | `worlds` | One per visitor: the simulated clock | `id`, `sim_date`, `seed_version` |
 | `experiments` | The 6 experiments and their settings form | `id`, `name`, `hypothesis`, `primary_metric`, `guardrails` (json), `flag_key`, `mode` (ask / auto), `auto_permissions` (json), `context_for_claude` (text), `status`, `start_date`, `decision_date` |
 | `flags` | Simulated feature flags | `key`, `rollout_pct`, `variants`, `updated_by` |
@@ -171,27 +174,28 @@ The app has the four screens from the [design canvas](https://claude.ai/artifact
 
 | Route | Method | Who | Does |
 | --- | --- | --- | --- |
-| `/api/sim/advance` | POST | anyone | Advance a day |
-| `/api/sim/inject` | POST | anyone | Inject event `{kind, experiment_id}` |
-| `/api/sim/skip90` | POST | anyone | Skip 90 days and score the Audit |
-| `/api/sim/reset` | POST | anyone | Reset the world |
+| `/api/sim/advance` | POST | signed in | Advance a day |
+| `/api/sim/inject` | POST | signed in | Inject event `{kind, experiment_id}` |
+| `/api/sim/skip90` | POST | signed in | Skip 90 days and score the Audit |
+| `/api/sim/reset` | POST | signed in | Reset the world |
 | `/api/agents/monitor` | POST, SSE stream | access code | Run Monitor `{experiment_id?}` |
 | `/api/agents/review` | POST, SSE stream | access code | Run Review `{experiment_id}` |
-| `/api/recommendations/[id]` | PATCH | anyone | Agree or Override `{response, reason?}` |
-| `/api/experiments/[id]` | PATCH | anyone | Save the settings form |
-| `/api/access` | POST | anyone | Check a typed code and set the access cookie |
+| `/api/recommendations/[id]` | PATCH | signed in | Agree or Override `{response, reason?}` |
+| `/api/experiments/[id]` | PATCH | signed in | Save the settings form |
+| `/api/access` | POST | signed in | Check a typed code and set the access cookie (10 tries per visitor per hour) |
+| `/api/auth/[...path]` | GET, POST | anyone | Neon Auth handler: GitHub sign-in, callback, sign-out |
 | `/api/admin/agents` | POST | admin code | Kill switch on or off |
 
 The simulator routes are rate limited too (60 per visitor per hour), since they write to the database.
 
-Every agent route runs the same guard before calling Claude, in this order: access cookie, kill switch, app budget, visitor budget, hourly rate, then takes the world lock. A failed check returns a clear message ("Daily budget used: resets at midnight UTC") rather than a bare error.
+Every agent route runs the same guard before calling Claude, in this order: sign-in, access cookie, kill switch, app budget, visitor budget, hourly rate, then takes the world lock. A failed check returns a clear message ("Daily budget used: resets at midnight UTC") rather than a bare error.
 
 ## Build plan, deploy and risks
 
-The build is about 5.5 hours in eight steps, ordered so a working, hosted, gated app exists after step 3 and every later step adds to it.
+The build is about 6 hours in eight steps, ordered so a working, hosted, gated app exists after step 3 and every later step adds to it.
 
 1. **Skeleton and hosting (45 min).** `create-next-app` with TypeScript and Tailwind, push to GitHub, import into Vercel, add Neon from the Vercel Marketplace (`vercel install neon`), Drizzle schema and first migration.
-2. **Access gate (15 min).** Visitor cookie, access-code link and form, signed access cookie, guard on agent routes. Deploy and confirm Run agent is locked without the code.
+2. **Sign-in and access gate (60 min).** GitHub sign-in through Neon Auth, access-code link and form, signed access cookie, guard on agent routes. Deploy and confirm Run agent is locked without the code.
 3. **Seed and simulator (75 min).** The deterministic seed for the 6 experiments, Advance a day, Inject event, Reset, Skip 90 days. Unit-test that day 14 of each trap produces the intended signal.
 4. **Screens (60 min).** Home, Review and Setup from the canvas, reading Postgres directly.
 5. **Cost guard (30 min).** `spend_ledger`, price table, the guard sequence, budget meter, kill switch. Before the first real call, link the Ultra plan's API credit to a dedicated Console organization with auto-reload off, and create the app's API key there.
@@ -201,7 +205,7 @@ The build is about 5.5 hours in eight steps, ordered so a working, hosted, gated
 
 **Repo layout.** `app/` (pages and route handlers), `lib/db/` (Drizzle schema, seed), `lib/sim/` (clock, generators, events), `lib/agents/` (prompts, tools, runner, guard), `lib/access.ts`, `scripts/eval.ts` (runs Review on every experiment at its decision day and prints accuracy against `ground_truth` and the p<0.05 baseline).
 
-**Run docs (README).** Live link and how to get access (the link with the access code from the email). Local run: clone, `cp .env.example .env.local`, fill the variables it lists, `pnpm install`, `pnpm db:migrate && pnpm db:seed`, `pnpm dev`. A "Suggested 5-minute tour" that walks the reviewer to each trap, and the cost-control summary.
+**Run docs (README).** Live link and how to get access (sign in with GitHub, then open the link with the access code from the email). Local run: clone, `cp .env.example .env.local`, fill the variables it lists, `pnpm install`, `pnpm db:migrate && pnpm db:seed`, `pnpm dev`. A "Suggested 5-minute tour" that walks the reviewer to each trap, and the cost-control summary.
 
 **Risks**
 

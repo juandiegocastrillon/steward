@@ -1,6 +1,6 @@
 # Step 6: Monitor agent
 
-**Time box:** 30 min · **Depends on:** steps 3, 4 and 5 · **Spec:** [Agents](../specs/prototype-technical-spec.md#agents)
+**Depends on:** steps 3, 4 and 5 · **Spec:** [Agents](../specs/prototype-technical-spec.md#agents)
 
 ## Goal
 

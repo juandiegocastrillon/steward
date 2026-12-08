@@ -1,6 +1,6 @@
 # Step 4: Screens
 
-**Time box:** 60 min · **Depends on:** step 3 · **Spec:** [Screens and API routes](../specs/prototype-technical-spec.md#screens-and-api-routes) · **Design:** [design canvas](https://claude.ai/artifact/5QJCfM39Rn1wNEAYuGSE9f)
+**Depends on:** step 3 · **Spec:** [Screens and API routes](../specs/prototype-technical-spec.md#screens-and-api-routes) · **Design:** [design canvas](https://claude.ai/artifact/5QJCfM39Rn1wNEAYuGSE9f)
 
 ## Goal
 
