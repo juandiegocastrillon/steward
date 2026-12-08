@@ -28,6 +28,7 @@ export function SimulatorBar({
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [injectOpen, setInjectOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [kind, setKind] = useState(KINDS[0][0]);
   const [picked, setPicked] = useState<string | null>(null);
   const experimentId = picked ?? params.id ?? experiments[0]?.id ?? "";
@@ -126,15 +127,28 @@ export function SimulatorBar({
           <button className={button} disabled={busy || revealed} onClick={() => call("skip90")}>
             {pending === "skip90" ? "Skipping…" : "Skip 90 days"}
           </button>
-          <button
-            className={button}
-            disabled={busy}
-            onClick={() =>
-              confirm("Reset your world to day 4? Settings and simulator changes are lost.") && call("reset")
-            }
-          >
-            {pending === "reset" ? "Resetting…" : "Reset"}
-          </button>
+          {confirmReset ? (
+            <span className="flex flex-wrap items-center gap-2 text-[13px]">
+              Reset to day 4 and lose your changes?
+              <button
+                className="h-9 rounded-lg bg-ink px-3 text-[13px] text-ivory disabled:opacity-50"
+                disabled={busy}
+                onClick={async () => {
+                  await call("reset");
+                  setConfirmReset(false);
+                }}
+              >
+                {pending === "reset" ? "Resetting…" : "Yes, reset"}
+              </button>
+              <button className={button} disabled={busy} onClick={() => setConfirmReset(false)}>
+                Cancel
+              </button>
+            </span>
+          ) : (
+            <button className={button} disabled={busy} onClick={() => setConfirmReset(true)}>
+              Reset
+            </button>
+          )}
         </div>
         {message && (
           <p role="alert" className="m-0 text-[13px] text-clay-ink">

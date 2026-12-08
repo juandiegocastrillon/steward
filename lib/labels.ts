@@ -53,7 +53,8 @@ export const rate = (x: number, digits = 1) => `${(x * 100).toFixed(digits)}%`;
 
 export function pValue(p: number): string {
   if (p < 0.001) return "p < 0.001";
-  return `p = ${p < 0.01 ? p.toFixed(3) : p.toFixed(2)}`;
+  // Three decimals near 0.05, so a rounded "0.05" never hides which side of the line it is on.
+  return `p = ${p < 0.1 ? p.toFixed(3) : p.toFixed(2)}`;
 }
 
 export const SIGNIFICANCE = 0.05;
