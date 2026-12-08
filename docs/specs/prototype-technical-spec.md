@@ -12,7 +12,7 @@ The prototype is one hosted Next.js app where a signed-in reviewer drives a seed
 
 - A seeded world: one company ("Fieldnote", a fictional B2B note-taking SaaS), 6 experiments, daily metrics, segments, support tickets and flag configs, each experiment with a hidden true effect.
 - Five controls: Advance a day, Inject event, Run agent now, Skip 90 days, Reset.
-- Two real agents on the Claude API with tool use: **Monitor** (Claude Haiku 5.5) flags anomalies; **Review** (Claude Opus 5.5) makes a structured recommendation with confidence.
+- Two real agents on the Claude API with tool use: **Monitor** (Claude Haiku 5.5) flags anomalies; **Review** (Claude Sonnet 5.5, chosen over Opus 5.5 to keep the demo cheap) makes a structured recommendation with confidence.
 - Per-experiment **Ask/Auto** mode, the **Audit** (every call Claude made, scored after Skip 90 days) and **Trust analytics** (track record %, team agreement %, calibration).
 - Hosting on Vercel, GitHub sign-in for identity, an access code for agent runs, spend caps and rate limits.
 
@@ -39,7 +39,7 @@ flowchart LR
   P --> DB[(Neon Postgres<br/>world, ground truth, audit, spend ledger, sessions)]
   S --> DB
   A --> DB
-  A --> API[Anthropic API<br/>Haiku 5.5 Monitor, Opus 5.5 Review<br/>$200/mo Ultra API credit]
+  A --> API[Anthropic API<br/>Haiku 5.5 Monitor, Sonnet 5.5 Review<br/>$200/mo Ultra API credit]
 ```
 
 Only the agent routes call Claude, and each one passes the guard first. The agents' tools read Postgres through the same world-scoped queries the pages use, but never the ground-truth table.
@@ -50,7 +50,7 @@ Only the agent routes call Claude, and each one passes the guard first. The agen
 | Hosting | Vercel, Hobby or Pro | Git-push deploys and preview URLs; functions default to a 300 s limit with fluid compute |
 | Database | Neon Postgres via Vercel Marketplace, Drizzle ORM; production and previews use the main branch, local work a `dev` branch | Free tier, credentials injected as env vars, row locks for concurrency, cheap copy-on-write branch for testing |
 | Access | GitHub sign-in (Neon Auth) for identity, plus one access code in a signed cookie for agent runs | Sign-in gives each reviewer a stable world across browsers; reviewers' GitHub names aren't known ahead of time, so a shared code, not an allowlist, keeps the public from spending |
-| Models | `@anthropic-ai/sdk` tool runner, Claude Opus 5.5 and Claude Haiku 5.5 | Real tool use against the simulated connectors |
+| Models | `@anthropic-ai/sdk` tool runner, Claude Sonnet 5.5 and Claude Haiku 5.5 | Real tool use against the simulated connectors |
 | Charts | Recharts | Metric-by-day and calibration charts |
 
 ## Access and cost controls
@@ -63,25 +63,25 @@ Visitors sign in with GitHub. Anyone with a GitHub account can sign in and use t
 
 **Without the code.** Visitors can use every button except Run agent now (and the automatic Monitor after Advance a day), and can open a pre-recorded Audit and agent transcript, so the product makes sense without spend. The cookie carries a hash of the code, so changing `ACCESS_CODE` in Vercel and redeploying locks out every existing cookie.
 
-**Isolation.** Each GitHub account gets one `visitors` row (keyed by the Neon Auth user ID) and its own world (`world_id` = `visitor_id`), seeded on first visit, so the same world comes back on any browser. Reviewers never see each other's state, and Reset only touches your own world. A daily Vercel cron deletes worlds untouched for 14 days.
+**Isolation.** Each GitHub account gets one `visitors` row (keyed by the Neon Auth user ID) and its own world (`world_id` = `visitor_id`), seeded on first visit, so the same world comes back on any browser. Reviewers never see each other's state, and Reset only touches your own world. A daily Vercel cron (`/api/cron/cleanup`, protected by `CRON_SECRET`) deletes the worlds of visitors not seen for 14 days, keeping `agent_runs` and `spend_ledger`; a returning visitor gets a fresh world.
 
 | Control | Limit | Where it's enforced |
 | --- | --- | --- |
 | API credit ceiling | $200 / month, hard stop | The Claude Ultra plan's monthly API credit, linked to a dedicated Console organization with no purchased credits and auto-reload off ([help article](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans)) |
 | Global app budget | $40 / month | `spend_ledger` sum checked before every run; over it, runs return 402 |
-| Per-visitor budget | $3 / day (about 12 Review runs) | Same ledger, filtered by `visitor_id` |
-| Rate limit | 1 concurrent run per visitor; 10 runs per visitor per hour; 60 runs per hour app-wide | Postgres row lock on the world, plus a count query on `agent_runs` |
-| Per-run ceiling | Review: `max_tokens` 8,000, 8 tool calls; Monitor: `max_tokens` 2,000, 6 tool calls | Tool-runner loop cap in code; Vercel `maxDuration` 120 s |
+| Per-visitor budget | $3 / day (about 30 Review runs) | Same ledger, filtered by `visitor_id` |
+| Rate limit | 1 concurrent run per visitor; 10 runs per visitor per hour; 60 runs per hour app-wide; 60 simulator actions per visitor per hour | `FOR UPDATE NOWAIT` on the world plus any `running` run under 5 minutes old (older ones were killed by the timeout); count queries on `agent_runs` and `request_log` |
+| Per-run ceiling | Review: $0.30, `max_tokens` 8,000 per call, 8 tool calls; Monitor: $0.02, `max_tokens` 2,000 per call, 6 tool calls | The run meter refuses a model call that could take the run past its dollar ceiling or call cap; Vercel `maxDuration` 120 s |
 
 Someone with the code can sign in with a second GitHub account to get a fresh per-visitor budget, which is why the app-wide budget and hourly limit sit above it.
 
-**Metering.** After every model call, the server reads `usage` (input, output and cache-read tokens), prices it from a constant table (Claude Opus 5.5: $4 / $20 per million tokens in / out; Claude Haiku 5.5: $0.10 / $0.50) and writes a `spend_ledger` row. The Home screen shows "You've used $0.84 of $3.00 today". The budget check reserves the run's worst-case cost before calling the API and settles to the real cost after, so two quick clicks can't both slip under the cap.
+**Metering.** After every model call, the run meter (`lib/agents/cost.ts`) reads `usage` (input, output, cache-read and cache-write tokens) and prices it from a constant table, per million tokens: Claude Sonnet 5.5 $2 in, $10 out, $0.10 cache read (0.05×), $2.50 / $4 for 5-minute / 1-hour cache writes; Claude Haiku 5.5 $0.10 in, $0.50 out, $0.01 cache read, $0.125 / $0.20 cache writes, and 5× those rates for a prompt over 100,000 tokens. Every number lives in `lib/agents/config.ts`. Each run has one `spend_ledger` row: the guard inserts it with the run's worst-case cost (the lower of every allowed call at its worst and the run's dollar ceiling) in the same transaction as the budget checks and the world lock, and when the run ends it's updated to the real cost, so two quick clicks can't both slip under the cap. A run that crashes before any usage comes back keeps its reservation. The sidebar on every screen shows "You've used $0.84 of $3.00 today" from the ledger.
 
-**Expected cost.** A Review run reads about 25,000 input tokens and writes about 3,000, so roughly $0.16. A Monitor run is about $0.003. A full reviewer session (5 to 10 Reviews plus Monitors) costs about $1 to $2, and the $200 monthly credit covers about 1,200 Review runs. Skip 90 days and Reset call no model.
+**Expected cost.** A Review run reads about 25,000 input tokens and writes about 3,000, so roughly $0.08. A Monitor run is about $0.003. A full reviewer session (5 to 10 Reviews plus Monitors) costs about $0.50 to $1, and the $200 monthly credit covers about 2,500 Review runs. Skip 90 days and Reset call no model.
 
 **Secrets.** `ANTHROPIC_API_KEY`, `ACCESS_CODE`, `ADMIN_CODE`, `COOKIE_SECRET`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` and `DATABASE_URL` live in Vercel env vars only; `.env.example` lists names without values. The API key is read only in server code, never shipped to the browser.
 
-**Kill switch.** An `agents_enabled` flag in the `app_settings` table, flipped from a toggle that only a browser holding `ADMIN_CODE` sees, turns every run into an "agents paused" message at once. Vercel env var changes only apply after a redeploy, so the flag lives in the database. Revoking the Console key is the last resort.
+**Kill switch.** An `agents_enabled` flag in the `app_settings` table, flipped from a toggle that only a browser holding `ADMIN_CODE` sees, turns every run into an "agents paused" message at once (`POST /api/admin/agents`, toggle on Home). Vercel env var changes only apply after a redeploy, so the flag lives in the database. Revoking the Console key is the last resort.
 
 ## Data model and seeded scenario
 
@@ -100,7 +100,7 @@ One Postgres database holds the fake world, the agents' output and the app's boo
 | `agent_runs` | Every run: agent, model, status, tokens, cost, transcript | `id`, `visitor_id`, `agent`, `experiment_id`, `started_at`, `cost_usd`, `transcript` (json) |
 | `recommendations` | The Audit: each call Claude made | `run_id`, `experiment_id`, `decision`, `confidence`, `rationale`, `evidence` (json), `user_response` (agree / override / pending), `acted` (bool), `score` (after 90 days) |
 | `alerts` | Monitor flags | `run_id`, `experiment_id`, `severity`, `summary`, `metric`, `acknowledged` |
-| `spend_ledger`, `app_settings` | Cost metering and the kill switch | `visitor_id`, `run_id`, `cost_usd`, `created_at` |
+| `spend_ledger`, `app_settings`, `request_log` | Cost metering, the kill switch, and the simulator rate limit | `visitor_id`, `run_id`, `cost_usd`, `settled`, `created_at`; `request_log`: `visitor_id`, `kind`, `created_at` |
 
 **The world.** "Fieldnote" is a fictional B2B note-taking SaaS with about 40,000 weekly actives. Metrics are generated as daily Bernoulli draws from a base rate plus the hidden true effect (a relative lift), with weekday seasonality, so noise looks real and a z-test on the data behaves like a z-test on real data. Segments are kinds of customer: each user belongs to a customer workspace, segmented by its size in seats (solo, 2 to 9, 10+); `daily_metrics` stores `all` plus each segment, and `launch_to_segment` turns a flag on for one workspace size. The simulated calendar starts on Monday 2026-03-02 (day 0); all six experiments start that day with a decision date of day 14, and a new world opens on day 4 so charts aren't empty.
 
@@ -138,11 +138,11 @@ Both agents are one Claude API call loop each, run with the TypeScript SDK's too
 |  | Monitor | Review |
 | --- | --- | --- |
 | Job | Looks at the latest data for one or all running experiments and flags anything off | Makes the launch, kill or extend call for one experiment, with confidence and evidence |
-| Model | `claude-haiku-5-5`, effort `low` | `claude-opus-5-5`, effort `high`, adaptive thinking |
+| Model | `claude-haiku-5-5`, effort `low` | `claude-sonnet-5-5`, effort `high`, adaptive thinking |
 | Trigger | Run agent now, or automatically after Advance a day for Auto-mode experiments (only with the access code) | Run agent now, or the "Ready for review" button on decision day |
 | Output tool | `raise_alert` (0 to n calls) | `submit_recommendation` (exactly once) |
-| Caps | 6 tool calls, `max_tokens` 2,000 | 8 tool calls, `max_tokens` 8,000 |
-| Cost per run | about $0.003 | about $0.16 |
+| Caps | 6 tool calls, `max_tokens` 2,000, $0.02 a run | 8 tool calls, `max_tokens` 8,000, $0.30 a run |
+| Cost per run | about $0.003 | about $0.08 |
 
 **Read tools** (shared by both, all scoped to the caller's `world_id` and to dates up to `sim_date`, so the agent can never see the future or `ground_truth`):
 
@@ -153,7 +153,7 @@ Both agents are one Claude API call loop each, run with the TypeScript SDK's too
 - `get_segments(experiment_id, metric)`: the same summary broken out by workspace size (solo, 2 to 9 seats, 10+ seats).
 - `get_tickets(experiment_id?, from?, to?)`: counts by category plus 3 sample texts. Shaped like a Zendesk search.
 
-**Write tools.** `raise_alert(experiment_id, severity, metric, summary)` for Monitor. `submit_recommendation` for Review, with `strict: true` and this schema: `decision` (launch, launch\_to\_segment, kill, extend), `segment?`, `confidence` (0 to 1), `rationale` (≤ 120 words), `evidence` (list of tool-result facts), `risks`, `what_would_change_my_mind`. Forced `tool_choice` returns a 400 on Opus 5.5, so the system prompt names the tool and the loop ends when it is called; a run that ends without it is marked failed and still billed.
+**Write tools.** `raise_alert(experiment_id, severity, metric, summary)` for Monitor. `submit_recommendation` for Review, with `strict: true` and this schema: `decision` (launch, launch\_to\_segment, kill, extend), `segment?`, `confidence` (0 to 1), `rationale` (≤ 120 words), `evidence` (list of tool-result facts), `risks`, `what_would_change_my_mind`. Forced `tool_choice` returns a 400 on Sonnet 5.5, so the system prompt names the tool and the loop ends when it is called; a run that ends without it is marked failed and still billed.
 
 **Acting.** The model never writes to a flag. After `submit_recommendation`, server code checks Ask/Auto mode, `auto_permissions` and the confidence threshold, then either applies the change to the simulated flag (Audit row `acted = true`) or leaves it pending for the PM. Permission is enforced in code, not in the prompt.
 
@@ -225,7 +225,7 @@ The build is about 6 hours in eight steps, ordered so a working, hosted, gated a
 
 **Sources**
 
-- [Anthropic API pricing](https://platform.claude.com/docs/en/about-claude/pricing): Claude Opus 5.5 $4 / $20, Claude Haiku 5.5 $0.10 / $0.50 per million tokens
+- [Anthropic API pricing](https://platform.claude.com/docs/en/about-claude/pricing): Claude Sonnet 5.5 $2 / $10 (cache reads $0.10), Claude Haiku 5.5 $0.10 / $0.50 (5× over 100K prompt tokens) per million tokens, checked 2026-12-08
 - [Monthly API credits for Max, Ultra and Team plans](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans): Ultra $200 a month, no rollover, requests stop when credit runs out
 - [Vercel function duration limits](https://vercel.com/docs/functions/configuring-functions/duration)
 - [Vercel Marketplace storage (Neon, Upstash)](https://vercel.com/docs/marketplace-storage)

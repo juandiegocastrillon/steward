@@ -12,6 +12,7 @@
     "db:migrate:prod": "DB_ENV=production drizzle-kit migrate",
     "db:seed": "tsx --env-file=.env.development.local scripts/seed.ts",
     "sim:check": "tsx --env-file=.env.development.local scripts/sim-check.ts",
+    "guard:check": "tsx --env-file=.env.development.local scripts/guard-check.ts",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

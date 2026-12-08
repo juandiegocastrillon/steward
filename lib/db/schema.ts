@@ -174,6 +174,7 @@ export const agentRuns = pgTable(
     inputTokens: integer().notNull().default(0),
     outputTokens: integer().notNull().default(0),
     cacheReadTokens: integer().notNull().default(0),
+    cacheWriteTokens: integer().notNull().default(0),
     costUsd: numeric({ precision: 12, scale: 6 }).notNull().default("0"),
     transcript: jsonb().notNull().default([]),
   },
@@ -237,6 +238,20 @@ export const spendLedger = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.visitorId, t.createdAt), index().on(t.createdAt)],
+);
+
+// Simulator requests, for the 60-per-visitor-per-hour limit on /api/sim/*.
+export const requestLog = pgTable(
+  "request_log",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    visitorId: uuid()
+      .notNull()
+      .references(() => visitors.id, { onDelete: "cascade" }),
+    kind: text().notNull(), // sim
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.visitorId, t.createdAt)],
 );
 
 // Typed access-code tries, for the 10-per-visitor-per-hour limit on POST /api/access.
