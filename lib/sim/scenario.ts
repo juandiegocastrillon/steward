@@ -47,6 +47,10 @@ export type ExperimentSpec = {
   name: string;
   hypothesis: string;
   primaryMetric: string;
+  // The hypothesis's goal as hard numbers, set before the test (not the hidden truth):
+  // the primary metric's rate before the test, and the rate it should reach.
+  baselineRate: number | null;
+  targetRate: number;
   guardrails: string[];
   flagKey: string;
   contextForClaude: string;
@@ -84,6 +88,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     hypothesis:
       "A shorter, task-based checklist gets more new workspaces to create and share their first note in week one.",
     primaryMetric: "activation",
+    baselineRate: 0.3,
+    targetRate: 0.315,
     guardrails: ["support_tickets", "latency_p95"],
     flagKey: "onboarding_checklist_v2",
     contextForClaude: "",
@@ -111,6 +117,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     name: "Annual plan discount banner",
     hypothesis: "A 20%-off banner on the billing page moves monthly customers to annual plans.",
     primaryMetric: "annual_upgrade",
+    baselineRate: 0.08,
+    targetRate: 0.092,
     guardrails: ["revenue", "support_tickets"],
     flagKey: "annual_discount_banner",
     contextForClaude: "",
@@ -139,6 +147,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     name: "AI summary button",
     hypothesis: "A one-click summary of long notes makes people come back to their notes more often.",
     primaryMetric: "weekly_note_revisit",
+    baselineRate: 0.25,
+    targetRate: 0.265,
     guardrails: ["latency_p95", "support_tickets"],
     flagKey: "ai_summary_button",
     contextForClaude: "",
@@ -167,6 +177,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     name: "New pricing page",
     hypothesis: "A simpler pricing page with per-seat prices up front converts more trials to paid.",
     primaryMetric: "paid_conversion",
+    baselineRate: 0.06,
+    targetRate: 0.065,
     guardrails: ["support_tickets", "revenue"],
     flagKey: "pricing_page_v3",
     contextForClaude: "",
@@ -201,6 +213,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     name: "Faster search index",
     hypothesis: "A new search index returns better results, so more searches end in an opened note.",
     primaryMetric: "search_success",
+    baselineRate: 0.55,
+    targetRate: 0.565,
     guardrails: ["latency_p95"],
     flagKey: "search_index_v2",
     contextForClaude: "",
@@ -235,6 +249,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     name: "Dark mode default",
     hypothesis: "Defaulting new users to dark mode makes them come back the next day more often.",
     primaryMetric: "next_day_return",
+    baselineRate: 0.4,
+    targetRate: 0.41,
     guardrails: ["support_tickets"],
     flagKey: "dark_mode_default",
     contextForClaude: "",

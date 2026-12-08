@@ -1,26 +1,36 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* The design canvas's palette: ivory ground, slate ink, clay accent. Light only. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-ivory: #faf9f5;
+  --color-panel: #f0eee6;
+  --color-line: #e5e2d9;
+  --color-line-soft: #efede6;
+  --color-line-strong: #d6d2c4;
+  --color-ink: #141413;
+  --color-muted: #5e5d59;
+  --color-clay: #d97757;
+  --color-clay-ink: #9a3f1e;
+  --color-clay-soft: #f9ece7;
+  --color-sky-ink: #1f5b99;
+  --color-sky-soft: #e7f1fb;
+  --color-moss-ink: #2d6a2e;
+  --color-moss-soft: #e5f4e4;
+  --color-iris-ink: #5b47b5;
+  --color-iris-soft: #efedff;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
 }

@@ -91,7 +91,7 @@ One Postgres database holds the fake world, the agents' output and the app's boo
 | --- | --- | --- |
 | `visitors` | One per GitHub account, from the Neon Auth session | `id`, `auth_user_id`, `has_access`, `is_admin`, `created_at`, `last_seen` |
 | `worlds` | One per visitor: the simulated clock | `id`, `sim_date`, `seed_version` |
-| `experiments` | The 6 experiments and their settings form | `id`, `name`, `hypothesis`, `primary_metric`, `guardrails` (json), `flag_key`, `mode` (ask / auto), `auto_permissions` (json), `context_for_claude` (text), `status`, `start_date`, `decision_date` |
+| `experiments` | The 6 experiments and their settings form | `id`, `name`, `hypothesis`, `primary_metric`, `baseline_rate` and `target_rate` (the hypothesis as hard numbers on the primary metric; baseline null when there is no history), `guardrails` (json), `flag_key`, `mode` (ask / auto), `auto_permissions` (json: `may_stop`, `may_extend`, `may_launch`, `max_launch_pct`), `auto_confidence_threshold`, `context_for_claude` (text), `status`, `start_date`, `decision_date` |
 | `flags` | Simulated feature flags | `key`, `rollout_pct`, `variants`, `updated_by` |
 | `daily_metrics` | One row per experiment, arm, segment and day | `experiment_id`, `date`, `arm`, `segment`, `users`, `conversions`, `revenue`, `latency_p95` |
 | `tickets` | Support tickets tagged to experiments | `date`, `experiment_id`, `category`, `count`, `sample_text` |
@@ -163,13 +163,13 @@ Both agents are one Claude API call loop each, run with the TypeScript SDK's too
 
 ## Screens and API routes
 
-The app has the four screens from the [design canvas](https://claude.ai/artifact/5QJCfM39Rn1wNEAYuGSE9f) and about a dozen route handlers. Pages are React Server Components that read Postgres directly; buttons call the routes below.
+The app has the four screens from the [design canvas](https://claude.ai/artifact/5QJCfM39Rn1wNEAYuGSE9f) and about a dozen route handlers. Pages are React Server Components that read Postgres directly; buttons call the routes below. Every signed-in screen shares a left sidebar (navigation, budget meter, access-code box for visitors without the code, the simulated sources, the About panel, sign out) and the Simulator bar across the top. Flag links open the flag on the experiment's Setup page, since the flags are simulated and there is no real Amplitude to link to.
 
 | Screen | Path | Shows |
 | --- | --- | --- |
-| Experiments home | `/` | Simulator bar, today's date, experiment cards (status, mode, days running, alert badge, link to flag), budget meter, access-code box for visitors without the code |
-| Setup | `/experiments/[id]/settings` | The settings form: flag picker, Ask/Auto, Auto permissions, guardrails, decision date, Context for Claude |
-| Review | `/experiments/[id]` | Metric chart by day, segment table, tickets, Monitor alerts, latest recommendation with Agree / Override, live agent panel |
+| Experiments home | `/` | Today's date, experiments ready for review (cards) and running (table: mode, days running, primary metric so far, alert count, link to flag), the Monitor feed |
+| Setup | `/experiments/[id]/settings` | The settings form: flag picker (the flag's rollout and variants), baseline and target rate, Ask/Auto, Auto permissions, confidence threshold, guardrails, decision date (day 7 to 28), Context for Claude |
+| Review | `/experiments/[id]` | Primary metric, goal (baseline → target rate) and guardrails in the header; results in hard numbers (treatment rate with its 95% interval, control rate, target and whether treatment has reached it, treatment minus control in points with CI and p, sample-ratio check), the running rate of each arm from day 0 with a band on treatment and baseline and target lines, a drill-in to each day on its own, segment table, guardrails (p95 latency, tickets with samples, revenue per user), Monitor alerts, latest recommendation with Agree / Override, live agent panel |
 | Trust analytics | `/trust` | The Audit table, track record %, team agreement %, a calibration chart (confidence bucket vs. share correct), and Claude vs. the "ship if p<0.05" baseline |
 
 | Route | Method | Who | Does |

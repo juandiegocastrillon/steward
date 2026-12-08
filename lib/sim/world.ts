@@ -7,6 +7,7 @@ import { db } from "../db/client";
 import {
   dailyMetrics,
   experiments,
+  flags,
   groundTruth,
   recommendations,
   scenarioEvents,
@@ -14,6 +15,7 @@ import {
   worlds,
 } from "../db/schema";
 import { ensureWorld, seedWorld, type Tx } from "../db/seed";
+import { statusForDecisionDay, type Settings } from "../experiments";
 import { dateToDay, dayToDate } from "./clock";
 import { generateDay } from "./generate";
 import { EVENT_DEFAULTS, isCorrectCall, type EventKind, type ScenarioEvent } from "./scenario";
@@ -235,5 +237,44 @@ export async function reset(worldId: string): Promise<WorldState> {
     await lock(tx, worldId);
     await seedWorld(tx, worldId);
     return lock(tx, worldId);
+  });
+}
+
+// Saves the Setup form. Runs under the world lock so it can't race Advance, which
+// also moves experiments to ready for review.
+export async function updateSettings(worldId: string, experimentId: string, s: Settings) {
+  await ensureWorld(worldId);
+  return db.transaction(async (tx) => {
+    const state = await lock(tx, worldId);
+    if (state.revealed) throw new SimError(409, "The 90 days have passed. Reset to change settings.");
+    const [exp] = await tx
+      .select({ status: experiments.status })
+      .from(experiments)
+      .where(and(eq(experiments.worldId, worldId), eq(experiments.id, experimentId)));
+    if (!exp) throw new SimError(404, `No experiment "${experimentId}"`);
+    const [flag] = await tx
+      .select({ key: flags.key })
+      .from(flags)
+      .where(and(eq(flags.worldId, worldId), eq(flags.key, s.flag_key)));
+    if (!flag) throw new SimError(400, `No flag "${s.flag_key}"`);
+
+    const status = statusForDecisionDay(exp.status, s.decision_day, state.day);
+    await tx
+      .update(experiments)
+      .set({
+        mode: s.mode,
+        autoPermissions: s.auto_permissions,
+        autoConfidenceThreshold: s.auto_confidence_threshold,
+        guardrails: s.guardrails,
+        baselineRate: s.baseline_rate,
+        targetRate: s.target_rate,
+        decisionDate: dayToDate(s.decision_day),
+        flagKey: s.flag_key,
+        contextForClaude: s.context_for_claude,
+        status,
+      })
+      .where(and(eq(experiments.worldId, worldId), eq(experiments.id, experimentId)));
+    await tx.update(worlds).set({ updatedAt: sql`now()` }).where(eq(worlds.id, worldId));
+    return { status };
   });
 }

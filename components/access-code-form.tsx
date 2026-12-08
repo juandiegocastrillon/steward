@@ -31,24 +31,28 @@ export function AccessCodeForm() {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-2">
+      <label htmlFor="access-code" className="text-xs text-muted">
+        Access code (from the email)
+      </label>
       <div className="flex gap-2">
         <input
+          id="access-code"
           type="password"
           value={code}
           onChange={(e) => setCode(e.target.value)}
           placeholder="Access code"
           autoComplete="off"
-          className="rounded-md border border-zinc-300 px-3 py-2"
+          className="h-10 min-w-0 flex-1 rounded-lg border border-line-strong bg-white px-3"
         />
         <button
           type="submit"
           disabled={pending || !code}
-          className="rounded-md bg-zinc-900 px-4 py-2 text-white disabled:opacity-60"
+          className="h-10 rounded-lg bg-ink px-3 text-ivory disabled:opacity-50"
         >
           Unlock
         </button>
       </div>
-      {message && <p className="text-sm text-red-600">{message}</p>}
+      {message && <p className="text-sm text-clay-ink">{message}</p>}
     </form>
   );
 }
