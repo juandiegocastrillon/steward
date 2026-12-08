@@ -1,6 +1,12 @@
 // Every row of a fresh world, as plain data (no database), so Reset can be checked
 // for determinism in a unit test.
 
+import {
+  DEFAULT_AUTO_PERMISSIONS,
+  DEFAULT_CONFIDENCE_THRESHOLD,
+  DEFAULT_MODE,
+  type AutoPermissions,
+} from "../experiments";
 import { dayToDate } from "./clock";
 import { generateDay, type MetricRow, type TicketRow } from "./generate";
 import { EXPERIMENTS, SEED_VERSION, START_DAY, type ScenarioEvent } from "./scenario";
@@ -15,6 +21,9 @@ export type BuiltWorld = {
     primaryMetric: string;
     guardrails: string[];
     flagKey: string;
+    mode: string;
+    autoPermissions: AutoPermissions;
+    autoConfidenceThreshold: number;
     contextForClaude: string;
     status: string;
     startDate: string;
@@ -54,6 +63,9 @@ export function buildWorld(worldId: string, seedVersion = SEED_VERSION): BuiltWo
       primaryMetric: e.primaryMetric,
       guardrails: e.guardrails,
       flagKey: e.flagKey,
+      mode: DEFAULT_MODE,
+      autoPermissions: DEFAULT_AUTO_PERMISSIONS,
+      autoConfidenceThreshold: DEFAULT_CONFIDENCE_THRESHOLD,
       contextForClaude: e.contextForClaude,
       status: e.decisionDay <= START_DAY ? "ready_for_review" : "running",
       startDate: dayToDate(0),

@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_AUTO_PERMISSIONS,
+  readAutoPermissions,
+  settingsSchema,
+  statusForDecisionDay,
+  type Settings,
+} from "./experiments";
+
+const valid: Settings = {
+  mode: "auto",
+  auto_permissions: { may_stop: true, may_extend: false, may_launch: true, max_launch_pct: 25 },
+  auto_confidence_threshold: 0.85,
+  guardrails: ["support_tickets", "latency_p95"],
+  decision_day: 21,
+  flag_key: "dark_mode_default",
+  context_for_claude: "A webinar on day 10 brings large-workspace trials.",
+};
+
+describe("settings", () => {
+  it("accepts a valid form", () => {
+    expect(settingsSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it.each([
+    ["an unknown mode", { mode: "yolo" }],
+    ["a decision day before day 7", { decision_day: 6 }],
+    ["a decision day after day 28", { decision_day: 29 }],
+    ["a fractional decision day", { decision_day: 14.5 }],
+    ["a launch cap off the list", { auto_permissions: { ...valid.auto_permissions, max_launch_pct: 60 } }],
+    ["a threshold above 95%", { auto_confidence_threshold: 0.99 }],
+    ["an unknown guardrail", { guardrails: ["vibes"] }],
+    ["an extra key", { status: "launched" }],
+  ])("rejects %s", (_, patch) => {
+    expect(settingsSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+  });
+
+  it("fills missing permissions with the defaults", () => {
+    expect(readAutoPermissions({})).toEqual(DEFAULT_AUTO_PERMISSIONS);
+    expect(readAutoPermissions({ may_launch: true }).may_launch).toBe(true);
+    expect(readAutoPermissions(null)).toEqual(DEFAULT_AUTO_PERMISSIONS);
+  });
+
+  it("moves the status with the decision date", () => {
+    expect(statusForDecisionDay("running", 7, 9)).toBe("ready_for_review");
+    expect(statusForDecisionDay("running", 9, 9)).toBe("ready_for_review");
+    expect(statusForDecisionDay("ready_for_review", 21, 14)).toBe("running");
+    expect(statusForDecisionDay("launched", 21, 14)).toBe("launched");
+  });
+});

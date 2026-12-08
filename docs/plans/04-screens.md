@@ -6,21 +6,29 @@
 
 Home, Review and Setup are built from the design canvas. They are React Server Components that read Postgres directly, and they show the seeded world clearly enough to spot every trap by eye before any agent exists. Trust analytics comes in step 8.
 
+## Design
+
+- **Look.** The canvas's look, not its pixels: ivory ground, panel grey sidebar, white cards, slate ink, clay accent; Source Serif 4 headings, Inter body, JetBrains Mono flag keys (`next/font/google`). Colors are Tailwind theme tokens in `app/globals.css`. Light only.
+- **Shell.** `app/(app)/layout.tsx` wraps every signed-in page: a left sidebar (nav with Trust analytics greyed until step 8, budget meter, access-code box, simulated sources, About panel, sign out) and the Simulator bar on top. `lib/session.ts` `currentWorld()` (cached per request) waits for the request with `connection()`, redirects signed-out visitors, and seeds the world on first visit.
+- **Always fresh.** `cacheComponents` is on, so there is no `dynamic = "force-dynamic"` segment config: each world-dependent part awaits `connection()` inside `<Suspense>`, which keeps the page shell static and the world data per request.
+- **Flag links** open the flag on the experiment's Setup page (rollout and variants), not a fake Amplitude URL that would 404.
+- **Settings.** `auto_permissions` is `{may_stop, may_extend, may_launch, max_launch_pct ∈ 10/25/50/100}`; the confidence threshold is 50 to 95%; the decision date is day 7 to 28. The seed writes the defaults (Ask, may stop, may extend, may not launch, 50%, 80%), so Reset restores them. Saving runs under the world lock, re-derives the status (a decision date that has passed makes the experiment ready for review, a later one makes it running again) and is refused after Skip 90 days.
+
 ## Tasks
 
-- [ ] `lib/db/queries.ts`: world-scoped reads (experiment list with days running, metrics by day, segment summary, tickets, latest recommendation, open alerts). Steps 6 and 7 reuse these as the agents' tools, so they must never read `ground_truth`.
-- [ ] **Simulator bar** (`components/SimulatorBar.tsx`, client): Advance a day, Inject event (small menu), Run agent now (disabled until step 6), Skip 90 days, Reset (with a confirm). It has a dashed border and a "Simulator" label, shows the current sim date, and calls `router.refresh()` after each action.
-- [ ] **Home** `/`: experiment cards with name, status, Ask/Auto badge, days running, alert badge, "Ready for review" on decision day, and a link to the flag (a fake Amplitude Experiment URL is fine). Also a budget meter placeholder ("$0.00 of $3.00 today") and the access-code box for visitors without access (it posts to `/api/access`).
-- [ ] **Review** `/experiments/[id]`:
-  - Recharts line chart of the primary metric by arm and day.
-  - Results summary (lift, CI, p), segment table, tickets by category with samples, and the guardrail metrics.
-  - Empty slots for Monitor alerts, the recommendation card and the live agent panel.
-- [ ] **Setup** `/experiments/[id]/settings`: a plain form with flag picker, Ask/Auto, Auto permissions (checkboxes: may stop, may extend, may launch up to N%), guardrails, decision date, a confidence threshold, and "Context for Claude" (textarea). Saves via `PATCH /api/experiments/[id]` with Zod validation.
-- [ ] **About panel**: says the world is simulated and the traps are planted, and that only Run agent now costs money.
+- [x] `lib/db/queries.ts`: world-scoped reads (experiment list with days running and the result so far, metrics by day, results summary, cumulative lift by day, segment summary, tickets by day with samples, flags, latest recommendation, open alerts). Every read stops at the world's `sim_date`. Steps 6 and 7 reuse these as the agents' tools, so they never read `ground_truth`. The arithmetic lives in pure helpers (`lib/sim/series.ts`) on top of `lib/sim/stats.ts`.
+- [x] **Simulator bar** (`components/simulator-bar.tsx`, client): Advance a day, Inject event (small menu, defaulting to the experiment on screen), Run agent now (disabled until step 6), Skip 90 days, Reset (with a confirm). It has a dashed border and a "Simulator" label, shows the day and sim date, and calls `router.refresh()` after each action. Replaces the step 3 bar.
+- [x] **Home** `/`: "Ready for review" cards on decision day; a Running table with mode badge, "Day N of 14", primary metric so far (lift, p or "not yet significant"), Monitor column and flag link; a Decided list once there are calls; the Monitor feed. Budget meter placeholder ("$0.00 of $3.00 today") and the access-code box (posts to `/api/access`) sit in the sidebar.
+- [x] **Review** `/experiments/[id]`:
+  - Recharts: daily rate by arm, and cumulative lift with its 95% CI band and a zero line (novelty fade, early-peeking trap).
+  - Results summary (lift, CI, p, users per arm, sample-ratio check), segment table, guardrails: p95 latency by arm, tickets per day by category with samples, revenue per user.
+  - Empty slots for the recommendation card, Your decision, Monitor alerts and the live agent panel.
+- [x] **Setup** `/experiments/[id]/settings`: a plain form with Ask/Auto, Auto permissions (may stop, may extend, may launch, up to N%), confidence threshold, guardrails, decision date, flag picker and "Context for Claude". Saves via `PATCH /api/experiments/[id]` with Zod validation (`lib/experiments.ts`, shared with the form).
+- [x] **About panel** (sidebar): says the world is simulated and the traps are planted, and that only Run agent now costs money.
 
 ## Files
 
-`app/page.tsx`, `app/experiments/[id]/page.tsx`, `app/experiments/[id]/settings/page.tsx`, `app/api/experiments/[id]/route.ts`, `components/*`, `lib/db/queries.ts`.
+`app/(app)/layout.tsx`, `app/(app)/page.tsx`, `app/(app)/experiments/[id]/page.tsx`, `app/(app)/experiments/[id]/settings/page.tsx`, `app/api/experiments/[id]/route.ts`, `components/{simulator-bar,sidebar,nav-links,charts,settings-form,ui}.tsx`, `lib/db/queries.ts`, `lib/sim/series.ts`, `lib/experiments.ts`, `lib/labels.ts`, `lib/session.ts`, `scripts/sim-check.ts`.
 
 ## Done when
 
@@ -31,4 +39,4 @@ Home, Review and Setup are built from the design canvas. They are React Server C
 ## Notes
 
 - Keep components dumb and data-shaped; the canvas is the visual reference, not a pixel spec.
-- Use `export const dynamic = "force-dynamic"` (or `no-store` fetches) so pages never serve a stale world.
+- `pnpm sim:check` (dev branch) checks each trap through the same queries the Review screen uses, that settings survive Advance, and that Reset restores the defaults.

@@ -24,11 +24,11 @@ export function SignInButton() {
       <button
         onClick={signIn}
         disabled={pending}
-        className="w-fit rounded-md bg-zinc-900 px-4 py-2 text-white disabled:opacity-60"
+        className="h-11 w-fit rounded-[10px] bg-ink px-5 text-ivory disabled:opacity-60"
       >
         {pending ? "Opening GitHub…" : "Sign in with GitHub"}
       </button>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-clay-ink">{error}</p>}
     </div>
   );
 }
@@ -41,7 +41,7 @@ export function SignOutButton() {
         await authClient.signOut();
         router.push("/auth/sign-in");
       }}
-      className="text-sm text-zinc-600 underline"
+      className="text-[13px] text-muted underline"
     >
       Sign out
     </button>
