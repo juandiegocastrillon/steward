@@ -102,7 +102,7 @@ One Postgres database holds the fake world, the agents' output and the app's boo
 | `alerts` | Monitor flags | `run_id`, `experiment_id`, `severity`, `summary`, `metric`, `acknowledged` |
 | `spend_ledger`, `app_settings` | Cost metering and the kill switch | `visitor_id`, `run_id`, `cost_usd`, `created_at` |
 
-**The world.** "Fieldnote" is a fictional B2B note-taking SaaS with about 40,000 weekly actives. Metrics are generated as daily Bernoulli draws from a base rate plus the hidden true effect (a relative lift), with weekday seasonality, so noise looks real and a z-test on the data behaves like a z-test on real data. Users fall into team size (solo, 2 to 9, 10+) × platform (web, mobile) cells; `daily_metrics` stores `all` plus each team size and platform. The simulated calendar starts on Monday 2026-03-02 (day 0); all six experiments start that day with a decision date of day 14, and a new world opens on day 4 so charts aren't empty.
+**The world.** "Fieldnote" is a fictional B2B note-taking SaaS with about 40,000 weekly actives. Metrics are generated as daily Bernoulli draws from a base rate plus the hidden true effect (a relative lift), with weekday seasonality, so noise looks real and a z-test on the data behaves like a z-test on real data. Segments are kinds of customer: each user belongs to a customer workspace, segmented by its size in seats (solo, 2 to 9, 10+); `daily_metrics` stores `all` plus each segment, and `launch_to_segment` turns a flag on for one workspace size. The simulated calendar starts on Monday 2026-03-02 (day 0); all six experiments start that day with a decision date of day 14, and a new world opens on day 4 so charts aren't empty.
 
 | Experiment | Hidden truth | What it tests in the agent |
 | --- | --- | --- |
@@ -150,7 +150,7 @@ Both agents are one Claude API call loop each, run with the TypeScript SDK's too
 - `list_experiments(status?)`: id, name, status, days running.
 - `get_daily_metrics(experiment_id, metric, from?, to?, segment?)`: per-arm daily counts. Shaped like an analytics export.
 - `get_results_summary(experiment_id, metric, segment?)`: lift, 95% CI and p-value computed in code. Claude judges; it doesn't do arithmetic.
-- `get_segments(experiment_id, metric)`: the same summary broken out by team size and platform.
+- `get_segments(experiment_id, metric)`: the same summary broken out by workspace size (solo, 2 to 9 seats, 10+ seats).
 - `get_tickets(experiment_id?, from?, to?)`: counts by category plus 3 sample texts. Shaped like a Zendesk search.
 
 **Write tools.** `raise_alert(experiment_id, severity, metric, summary)` for Monitor. `submit_recommendation` for Review, with `strict: true` and this schema: `decision` (launch, launch\_to\_segment, kill, extend), `segment?`, `confidence` (0 to 1), `rationale` (≤ 120 words), `evidence` (list of tool-result facts), `risks`, `what_would_change_my_mind`. Forced `tool_choice` returns a 400 on Opus 5.5, so the system prompt names the tool and the loop ends when it is called; a run that ends without it is marked failed and still billed.

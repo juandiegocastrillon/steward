@@ -1,17 +1,28 @@
+import { asc, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AccessCodeForm } from "@/components/access-code-form";
 import { SignOutButton } from "@/components/sign-in-button";
+import { SimControls } from "@/components/sim-controls";
+import { db } from "@/lib/db/client";
+import { experiments } from "@/lib/db/schema";
+import { getWorldState } from "@/lib/sim/world";
 import { getVisitor } from "@/lib/visitor";
 
-// Placeholder home for step 2: shows who you are and whether agent runs are
-// unlocked. Replaced by the Experiments home in step 4.
+// Placeholder home for steps 2 and 3: shows who you are, whether agent runs are
+// unlocked, and a temporary simulator bar. Replaced by the Experiments home in step 4.
 
 async function VisitorStatus() {
   await connection(); // read on every request, not at build time
   const visitor = await getVisitor();
   if (!visitor) redirect("/auth/sign-in");
+  const world = await getWorldState(visitor.id); // seeds the world on first visit
+  const list = await db
+    .select({ id: experiments.id, name: experiments.name, status: experiments.status })
+    .from(experiments)
+    .where(eq(experiments.worldId, visitor.id))
+    .orderBy(asc(experiments.name));
 
   return (
     <section className="flex flex-col gap-4">
@@ -29,6 +40,12 @@ async function VisitorStatus() {
           <AccessCodeForm />
         </>
       )}
+      <SimControls
+        day={world.day}
+        simDate={world.simDate}
+        revealed={world.revealed}
+        experiments={list}
+      />
     </section>
   );
 }
