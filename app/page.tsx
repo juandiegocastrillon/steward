@@ -1,25 +1,35 @@
-import { eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { db } from "@/lib/db/client";
-import { appSettings } from "@/lib/db/schema";
+import { AccessCodeForm } from "@/components/access-code-form";
+import { SignOutButton } from "@/components/sign-in-button";
+import { getVisitor } from "@/lib/visitor";
 
-// Placeholder for step 1: proves the database round trip in production.
-// Replaced by the Experiments home in step 4.
+// Placeholder home for step 2: shows who you are and whether agent runs are
+// unlocked. Replaced by the Experiments home in step 4.
 
-async function AgentsEnabled() {
+async function VisitorStatus() {
   await connection(); // read on every request, not at build time
-  const [row] = await db
-    .select({ value: appSettings.value })
-    .from(appSettings)
-    .where(eq(appSettings.key, "agents_enabled"));
+  const visitor = await getVisitor();
+  if (!visitor) redirect("/auth/sign-in");
 
   return (
-    <p className="font-mono text-sm">
-      {row
-        ? `Database connected: agents_enabled = ${JSON.stringify(row.value)}`
-        : "Database connected, but app_settings has no agents_enabled row"}
-    </p>
+    <section className="flex flex-col gap-4">
+      <div className="flex items-center gap-3">
+        <p>Signed in as {visitor.name}.</p>
+        <SignOutButton />
+      </div>
+      {visitor.hasAccess ? (
+        <p className="text-green-700">Agent runs are unlocked.</p>
+      ) : (
+        <>
+          <p className="text-zinc-600">
+            Agent runs are locked. Open the link from the email, or enter the access code.
+          </p>
+          <AccessCodeForm />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -27,9 +37,8 @@ export default function Home() {
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-4 p-8">
       <h1 className="text-2xl font-semibold">Claude Steward</h1>
-      <p className="text-zinc-600">Prototype under construction.</p>
-      <Suspense fallback={<p className="font-mono text-sm">Connecting to the database…</p>}>
-        <AgentsEnabled />
+      <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+        <VisitorStatus />
       </Suspense>
     </main>
   );
