@@ -4,7 +4,7 @@ Claude Steward is a product concept: an agent that watches a team's product expe
 
 **Live:** https://steward-ruddy-eight.vercel.app (no sign-in; each browser gets its own world)
 
-**Status:** the simulator and the Home, Review (becoming Decision) and Setup screens are live. The scripted agents, the Audit, Trust analytics and the backtest are being built in steps 6 to 8 of the [build plan](docs/plans).
+**Status:** the full prototype is live: the simulator, the scripted Monitor and decision agents, the Home, Decision and Setup screens, the Audit, Trust analytics and the backtest. The [build plan](docs/plans) has one plan per step.
 
 ## What it demonstrates
 
@@ -21,10 +21,11 @@ The proposal argues that the hard part of running experiments is not computing a
 
 1. Open the live link. Your world opens on day 4 of the experiments.
 2. On **Home**, use the Simulator bar (the dashed box at the top) to **Advance a day** a few times and watch the Monitor feed.
-3. Open **Dark mode default** around day 5: it looks like a significant win. Click **Ask Claude now** and see why it says extend.
+3. Around day 5, **Dark mode default** looks like a significant win. Use **Ask Claude now** (Decision agent) on it, and its Decision page shows why Claude says extend.
 4. Open **New pricing page** after day 9 and check the tickets guardrail and the workspace rule that forces Ask.
-5. Advance to day 14, agree with or override each call, then **Skip 90 days** and open **Trust analytics**.
-6. **Reset** puts your world back to the start. Nobody else sees your world.
+5. Advance to day 14. **Onboarding checklist v2** is in Auto mode, so Claude launches it on its own; the other calls wait for you to **Agree** or **Override**.
+6. **Skip 90 days** opens **Trust analytics**, with every call scored against what really happened.
+7. **Reset** puts your world back to the start. Nobody else sees your world.
 
 ## Run it locally
 
