@@ -27,6 +27,7 @@ export function SettingsForm({
   decisionDays,
   today,
   locked,
+  forcedAskReason,
 }: {
   experimentId: string;
   primaryMetric: string;
@@ -35,6 +36,7 @@ export function SettingsForm({
   decisionDays: { day: number; label: string }[];
   today: number;
   locked: boolean;
+  forcedAskReason: string | null;
 }) {
   const router = useRouter();
   const [s, setS] = useState<Settings>(initial);
@@ -71,17 +73,19 @@ export function SettingsForm({
 
   const modeCard = (mode: "ask" | "auto", title: string, text: string) => {
     const on = s.mode === mode;
+    const blocked = mode === "auto" && forcedAskReason !== null;
     return (
       <button
         type="button"
         role="radio"
         aria-checked={on}
-        disabled={locked}
+        disabled={locked || blocked}
         onClick={() => set("mode", mode)}
-        className={`flex flex-col gap-1.5 rounded-xl p-4 text-left ${on ? "border-2 border-ink bg-white" : "border border-line-strong bg-ivory"}`}
+        className={`flex flex-col gap-1.5 rounded-xl p-4 text-left disabled:cursor-not-allowed ${on ? "border-2 border-ink bg-white" : "border border-line-strong bg-ivory"} ${blocked ? "opacity-60" : ""}`}
       >
         <span className="text-[15px] font-semibold">{title}</span>
         <span className="text-muted">{text}</span>
+        {blocked && <span className="text-[13px] font-medium text-clay-ink">Not allowed. Workspace rule: {forcedAskReason}.</span>}
       </button>
     );
   };
@@ -96,6 +100,19 @@ export function SettingsForm({
           {modeCard("ask", "Ask", "Claude recommends at the decision point, and you agree or override. Both calls go to the Audit.")}
           {modeCard("auto", "Auto", "Claude launches, stops or extends on its own within the limits below, and asks you when anything falls outside them.")}
         </div>
+        <label className="flex flex-col gap-1.5">
+          <span className="font-medium">Who to ask</span>
+          <input
+            type="text"
+            className={field}
+            disabled={locked}
+            maxLength={200}
+            value={s.who_to_ask}
+            placeholder="For example: Maya Chen (Activation PM)"
+            onChange={(e) => set("who_to_ask", e.target.value)}
+          />
+          <span className="text-xs text-muted">When Claude won&apos;t act on its own, it waits for this person.</span>
+        </label>
       </section>
 
       <section aria-labelledby="cfg" className="flex flex-col gap-6 rounded-2xl border border-line bg-white px-6 py-5">
@@ -247,7 +264,7 @@ export function SettingsForm({
             </select>
             <span className="text-xs text-muted">
               Day {DECISION_DAY_MIN} to {DECISION_DAY_MAX}. Today is day {today}; a date already passed
-              makes it ready for review now.
+              makes it ready for a decision now.
             </span>
           </label>
           <label id="flag" className="flex flex-col gap-1.5">

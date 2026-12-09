@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Badge, Card, FlagLink, ModeBadge, SectionTitle, StatusBadge, buttonPrimary } from "@/components/ui";
-import { listExperiments, openAlerts, type ExperimentListItem } from "@/lib/db/queries";
-import { longDate, metricLabel, points, pValue, rate, SIGNIFICANCE } from "@/lib/labels";
+import { AlertList } from "@/components/alert-list";
+import { Badge, FlagLink, ModeBadge, SectionTitle, StatusBadge, buttonPrimary } from "@/components/ui";
+import { latestRecommendations, listExperiments, openAlerts, type ExperimentListItem } from "@/lib/db/queries";
+import { decisionLabel, longDate, metricLabel, points, pValue, rate, SIGNIFICANCE } from "@/lib/labels";
 import { currentWorld } from "@/lib/session";
 
 function Progress({ e, day }: { e: ExperimentListItem; day: number }) {
@@ -36,9 +37,27 @@ function MonitorCell({ e }: { e: ExperimentListItem }) {
   return <span className="text-muted">No alerts</span>;
 }
 
+function RecLine({ rec }: { rec?: { decision: string; segment: string | null; predictedRate90d: number; predictedLow: number; predictedHigh: number; confidence: number; userResponse: string; acted: boolean } }) {
+  if (!rec) return <div className="text-[13px] text-muted">No call yet.</div>;
+  return (
+    <div className="text-[13px]">
+      Claude: <strong>{decisionLabel(rec.decision, rec.segment)}</strong> · predicts {rate(rec.predictedRate90d)} at 90
+      days ({rate(rec.predictedLow)} to {rate(rec.predictedHigh)}) · confidence {Math.round(rec.confidence * 100)}%
+      <span className="text-muted">
+        {" "}
+        · {rec.acted ? "applied" : rec.userResponse === "pending" ? "waiting on you" : rec.userResponse === "agree" ? "you agreed" : "you overrode it"}
+      </span>
+    </div>
+  );
+}
+
 async function Home() {
   const { world, worldId } = await currentWorld();
-  const [list, alerts] = await Promise.all([listExperiments(worldId), openAlerts(worldId)]);
+  const [list, alerts, recs] = await Promise.all([
+    listExperiments(worldId),
+    openAlerts(worldId),
+    latestRecommendations(worldId),
+  ]);
   const ready = list.filter((e) => e.status === "ready_for_review");
   const running = list.filter((e) => e.status === "running");
   const decided = list.filter((e) => e.status !== "running" && e.status !== "ready_for_review");
@@ -54,13 +73,14 @@ async function Home() {
           </h1>
           <div className="text-muted">
             Today is {longDate(world.simDate)}. Every test started on day 0 with a 50/50 split; each
-            has a decision date, when Claude makes the launch, kill or extend call.
+            has a decision date, when Claude predicts the 90-day result and makes the call: launch,
+            extend, tweak, stop or ask.
           </div>
         </header>
 
         {ready.length > 0 && (
           <section aria-labelledby="ready" className="flex flex-col gap-3">
-            <SectionTitle id="ready">Ready for review · {ready.length}</SectionTitle>
+            <SectionTitle id="ready">Ready for a decision · {ready.length}</SectionTitle>
             {ready.map((e) => (
               <article key={e.id} className="flex flex-col gap-2.5 rounded-[14px] border border-line bg-white px-5 py-4">
                 <div className="flex flex-wrap items-center gap-2">
@@ -74,13 +94,11 @@ async function Home() {
                 <div>
                   <Result e={e} />
                 </div>
+                <RecLine rec={recs.get(e.id)} />
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Link href={`/experiments/${e.id}`} className={buttonPrimary}>
-                    Open review
+                    Open decision
                   </Link>
-                  <span className="text-[13px] text-muted">
-                    No recommendation yet. The Review agent arrives in step 7.
-                  </span>
                 </div>
               </article>
             ))}
@@ -146,6 +164,7 @@ async function Home() {
                 >
                   <span className="font-medium">{e.name}</span>
                   <StatusBadge status={e.status} />
+                  <RecLine rec={recs.get(e.id)} />
                 </Link>
               ))}
             </div>
@@ -156,25 +175,13 @@ async function Home() {
       <aside id="monitors" aria-labelledby="feed" className="flex min-w-0 flex-[1_1_300px] flex-col gap-3">
         <SectionTitle id="feed">Monitor feed</SectionTitle>
         <div className="text-xs text-muted">
-          A small model watches each running test and flags only with evidence.
+          Monitor watches each running test and flags only with evidence. Its alerts are scripted
+          for this demo.
         </div>
         {alerts.length === 0 ? (
-          <div className="rounded-xl bg-panel px-4 py-3.5 text-muted">
-            No alerts yet. The Monitor agent arrives in step 7; until then, spot the problems by eye on
-            each Review page.
-          </div>
+          <div className="rounded-xl bg-panel px-4 py-3.5 text-muted">No alerts yet.</div>
         ) : (
-          alerts.map((a) => (
-            <Card key={a.id} className="flex flex-col gap-1.5 !px-4 !py-3.5">
-              <div className="text-xs text-muted">
-                {names.get(a.experimentId)} · {a.severity}
-              </div>
-              <div>{a.summary}</div>
-              <Link href={`/experiments/${a.experimentId}`} className="text-[13px]">
-                Open review
-              </Link>
-            </Card>
-          ))
+          <AlertList alerts={alerts.map((a) => ({ ...a, experimentName: names.get(a.experimentId) }))} />
         )}
       </aside>
     </div>

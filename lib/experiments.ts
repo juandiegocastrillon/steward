@@ -38,6 +38,7 @@ export const settingsSchema = z
     decision_day: z.int().min(DECISION_DAY_MIN).max(DECISION_DAY_MAX),
     flag_key: z.string().min(1).max(100),
     context_for_claude: z.string().max(4000),
+    who_to_ask: z.string().trim().max(200),
   })
   .strict();
 export type Settings = z.infer<typeof settingsSchema>;
@@ -47,6 +48,20 @@ export type Settings = z.infer<typeof settingsSchema>;
 export function readAutoPermissions(value: unknown): AutoPermissions {
   const parsed = autoPermissionsSchema.partial().safeParse(value);
   return { ...DEFAULT_AUTO_PERMISSIONS, ...(parsed.success ? parsed.data : {}) };
+}
+
+// A workspace rule as the settings check needs it.
+export type RuleForCheck = { id: string; text: string; kind: string; appliesTo: string[] };
+
+// Rules that apply to an experiment with these tags. [] in `appliesTo` means all.
+export function rulesFor<R extends RuleForCheck>(rules: readonly R[], tags: readonly string[]): R[] {
+  return rules.filter((r) => r.appliesTo.length === 0 || r.appliesTo.some((t) => tags.includes(t)));
+}
+
+// The rule that keeps this experiment in Ask mode, if any. An experiment can be
+// stricter than the workspace (Ask when Auto is allowed), never looser.
+export function forcedAsk<R extends RuleForCheck>(rules: readonly R[], tags: readonly string[]): R | null {
+  return rulesFor(rules, tags).find((r) => r.kind === "force_ask") ?? null;
 }
 
 // Moving the decision date moves the experiment between running and ready for

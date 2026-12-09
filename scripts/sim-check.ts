@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { db } from "../lib/db/client";
-import { dailyMetrics, experiments, scenarioEvents, tickets, worlds } from "../lib/db/schema";
+import { agentRuns, alerts, dailyMetrics, experiments, flags, recommendations, scenarioEvents, tickets, worlds } from "../lib/db/schema";
 import {
   cumulativeLift,
   getExperiment,
@@ -18,7 +18,7 @@ import {
 } from "../lib/db/queries";
 import { DEMO_VISITOR_ID as id } from "../lib/db/seed";
 import { DEFAULT_AUTO_PERMISSIONS } from "../lib/experiments";
-import { advance, inject, reset, skip90, SimError, updateSettings } from "../lib/sim/world";
+import { advance, askDecision, inject, reset, respond, skip90, SimError, updateSettings } from "../lib/sim/world";
 
 let failures = 0;
 function check(ok: boolean, label: string, detail = "") {
@@ -61,8 +61,80 @@ async function checkTraps() {
   const checklist = await resultsSummary(id, "onboarding-checklist");
   check(checklist.pValue < 0.05 && checklist.lift > 0, "checklist: a clean, significant win", `lift ${f(checklist.lift)} p ${f(checklist.pValue)}`);
 
+}
+
+// Step 7: scripted Monitor alerts, decisions on the decision date, acting within limits.
+async function checkAgents(darkModeDay5: string | undefined) {
+  check(darkModeDay5 === "extend", "dark mode: Ask Claude now on day 5 says extend", String(darkModeDay5));
+
+  const raised = await db.select().from(alerts).where(eq(alerts.worldId, id));
+  const day = (a: (typeof raised)[number]) => (a.evidence as { day?: number }).day;
+  check(
+    raised.some((a) => a.experimentId === "pricing-page" && a.metric === "support_tickets" && day(a) === 9),
+    "Monitor: billing alert on New pricing page on day 9",
+  );
+  check(
+    raised.some((a) => a.experimentId === "search-index" && a.metric === "latency_p95" && day(a) === 11),
+    "Monitor: latency alert on Faster search index on day 11",
+  );
+
+  const recs = await db.select().from(recommendations).where(eq(recommendations.worldId, id));
+  const onDay14 = new Map(recs.filter((r) => r.simDay === 14).map((r) => [r.experimentId, r]));
+  check(onDay14.size === 6, "every experiment has a decision on day 14", `${onDay14.size} of 6`);
+
   const list = await listExperiments(id);
-  check(list.every((e) => e.status === "ready_for_review"), "home: all six ready for review on day 14");
+  const status = new Map(list.map((e) => [e.id, e.status]));
+  const flagOf = async (key: string) => (await db.select().from(flags).where(eq(flags.worldId, id))).find((f) => f.key === key)!;
+  // Seeded Auto: onboarding may launch (to 100%), search index may stop. Dark mode is
+  // Auto here but its 84% confidence is under the 90% threshold set above.
+  check(
+    onDay14.get("onboarding-checklist")?.acted === true && status.get("onboarding-checklist") === "launched" &&
+      (await flagOf("onboarding_checklist_v2")).updatedBy === "Claude",
+    "Auto: onboarding checklist launched by Claude",
+  );
+  check(
+    onDay14.get("search-index")?.acted === true && status.get("search-index") === "killed" &&
+      (await flagOf("search_index_v2")).rolloutPct === 0,
+    "Auto: search index stopped by Claude",
+  );
+  check(onDay14.get("dark-mode")?.acted === false && status.get("dark-mode") === "ready_for_review", "Auto under threshold: dark mode waits");
+  check(
+    ["ai-summary", "pricing-page", "annual-banner"].every((e) => onDay14.get(e)?.acted === false && status.get(e) === "ready_for_review"),
+    "Ask mode: nothing applied without a person",
+  );
+
+  const pricing = await getExperiment(id, "pricing-page");
+  try {
+    await updateSettings(id, "pricing-page", {
+      mode: "auto",
+      auto_permissions: pricing!.autoPermissions,
+      auto_confidence_threshold: 0.8,
+      guardrails: ["support_tickets"],
+      baseline_rate: pricing!.baselineRate,
+      target_rate: pricing!.targetRate ?? 0.065,
+      decision_day: 14,
+      flag_key: pricing!.flagKey,
+      context_for_claude: "",
+      who_to_ask: pricing!.whoToAsk,
+    });
+    check(false, "pricing page cannot be set to Auto");
+  } catch (e) {
+    check(e instanceof SimError && e.status === 400, "pricing page cannot be set to Auto");
+  }
+
+  const ai = onDay14.get("ai-summary")!;
+  try {
+    await respond(id, onDay14.get("pricing-page")!.id, "override", null);
+    check(false, "Override needs a reason");
+  } catch (e) {
+    check(e instanceof SimError && e.status === 400, "Override needs a reason");
+  }
+  await respond(id, ai.id, "agree", null);
+  const afterAgree = await getExperiment(id, "ai-summary");
+  check(afterAgree?.status === "launched_to_segment", "Agree applies the call", afterAgree?.status);
+  await respond(id, onDay14.get("pricing-page")!.id, "override", "sim-check: keep it running");
+  const [overridden] = await db.select().from(recommendations).where(eq(recommendations.id, onDay14.get("pricing-page")!.id));
+  check(overridden.userResponse === "override" && overridden.respondedAt !== null, "Override is recorded with its time");
 }
 
 async function worldHash() {
@@ -110,12 +182,19 @@ async function main() {
     decision_day: 14,
     flag_key: before!.flagKey,
     context_for_claude: "sim-check",
+    who_to_ask: "sim-check",
   });
 
+  let darkModeDay5: string | undefined;
   for (let i = 0; i < 10; i++) {
     const t = performance.now();
     const s = await advance(id);
     console.log(`advance → day ${s.day}: ${Math.round(performance.now() - t)} ms`);
+    if (s.day === 5) {
+      const ask = await askDecision(id, "dark-mode");
+      const [rec] = await db.select().from(recommendations).where(eq(recommendations.id, ask.runs[0].recommendationId));
+      darkModeDay5 = rec.decision;
+    }
   }
   const after = await getExperiment(id, "dark-mode");
   check(
@@ -127,6 +206,7 @@ async function main() {
     "settings survive Advance",
   );
   await checkTraps();
+  await checkAgents(darkModeDay5);
   await inject(id, "segment_traffic_drop", "dark-mode");
   console.log("inject ok");
   let t = performance.now();
@@ -144,6 +224,8 @@ async function main() {
   console.log(`reset: ${Math.round(performance.now() - t)} ms`);
   const again = await worldHash();
   check(fresh === again, "reset rebuilds identical rows", again);
+  const leftover = await db.select({ id: agentRuns.id }).from(agentRuns).where(eq(agentRuns.worldId, id));
+  check(leftover.length === 0, "reset deletes agent runs, alerts and calls");
   const restored = await getExperiment(id, "dark-mode");
   check(
     restored?.mode === "ask" && restored.contextForClaude === "" &&

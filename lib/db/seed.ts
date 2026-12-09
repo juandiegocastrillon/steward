@@ -11,6 +11,7 @@ import {
   groundTruth,
   scenarioEvents,
   tickets,
+  workspaceRules,
   worlds,
 } from "./schema";
 
@@ -20,6 +21,7 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 async function insertContents(tx: Tx, built: ReturnType<typeof buildWorld>) {
   await tx.insert(experiments).values(built.experiments);
   await tx.insert(flags).values(built.flags);
+  await tx.insert(workspaceRules).values(built.workspaceRules);
   await tx.insert(groundTruth).values(built.groundTruth);
   if (built.scenarioEvents.length) await tx.insert(scenarioEvents).values(built.scenarioEvents);
   await tx.insert(dailyMetrics).values(built.dailyMetrics);

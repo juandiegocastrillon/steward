@@ -70,6 +70,10 @@ export const experiments = pgTable(
     autoPermissions: jsonb().notNull().default({}),
     autoConfidenceThreshold: real().notNull().default(0.8),
     contextForClaude: text().notNull().default(""),
+    // Who decides when Claude asks, e.g. "Priya (Growth PM)".
+    whoToAsk: text().notNull().default(""),
+    // Kinds of change, e.g. ["pricing"], matched against workspace rules.
+    tags: jsonb().notNull().default([]),
     status: text().notNull(), // running | ready_for_review | launched | killed | ...
     startDate: date().notNull(),
     decisionDate: date().notNull(),
@@ -179,15 +183,24 @@ export const recommendations = pgTable(
       .notNull()
       .references(() => agentRuns.id),
     experimentId: text().notNull(),
-    decision: text().notNull(), // launch | launch_to_segment | kill | extend
+    simDay: integer().notNull(),
+    decision: text().notNull(), // launch | launch_to_segment | extend | tweak | kill | ask
     segment: text(),
+    tweak: text(),
+    // The primary metric's rate predicted at 90 days if the call is followed, with a 95% interval.
+    predictedRate90d: real("predicted_rate_90d").notNull(),
+    predictedLow: real().notNull(),
+    predictedHigh: real().notNull(),
     confidence: real().notNull(),
+    // { rules, traps, outside }: each a list of { name, status: pass | warn | fail, detail }.
+    checks: jsonb().notNull().default({}),
     rationale: text().notNull(),
     evidence: jsonb().notNull().default([]),
     risks: jsonb().notNull().default([]),
     whatWouldChangeMyMind: text().notNull().default(""),
     userResponse: text().notNull().default("pending"), // agree | override | pending
     overrideReason: text(),
+    respondedAt: timestamp({ withTimezone: true }),
     acted: boolean().notNull().default(false),
     score: text(), // correct | wrong | undecided, set by Skip 90 days
     createdAt: createdAt(),
@@ -208,10 +221,26 @@ export const alerts = pgTable(
     severity: text().notNull(), // info | warning | critical
     metric: text().notNull(),
     summary: text().notNull(),
+    // { key, lines }: `key` names the script entry or injected event, so it alerts once.
+    evidence: jsonb().notNull().default({}),
     acknowledged: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.worldId)],
+);
+
+// Seeded rules every experiment inherits. An experiment can be stricter, never looser:
+// a `force_ask` rule keeps any experiment with a matching tag in Ask mode.
+export const workspaceRules = pgTable(
+  "workspace_rules",
+  {
+    worldId: worldId(),
+    id: text().notNull(),
+    text: text().notNull(),
+    kind: text().notNull(), // force_ask | forbid
+    appliesTo: jsonb().notNull().default([]), // experiment tags; [] means every experiment
+  },
+  (t) => [primaryKey({ columns: [t.worldId, t.id] }), index().on(t.worldId)],
 );
 
 // Simulator requests, for the 60-per-visitor-per-hour limit on /api/sim/*.

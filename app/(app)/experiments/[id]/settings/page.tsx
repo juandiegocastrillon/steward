@@ -3,15 +3,22 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SettingsForm } from "@/components/settings-form";
 import { DECISION_DAY_MAX, DECISION_DAY_MIN, GUARDRAILS, type Settings } from "@/lib/experiments";
-import { getExperiment, listFlags } from "@/lib/db/queries";
+import { forcedAsk, rulesFor } from "@/lib/experiments";
+import { getExperiment, listFlags, listWorkspaceRules } from "@/lib/db/queries";
 import { metricLabel, rate, shortDate } from "@/lib/labels";
 import { currentWorld } from "@/lib/session";
 import { dayToDate } from "@/lib/sim/clock";
 
 async function Setup({ id }: { id: string }) {
   const { world, worldId } = await currentWorld();
-  const [exp, flags] = await Promise.all([getExperiment(worldId, id), listFlags(worldId)]);
+  const [exp, flags, allRules] = await Promise.all([
+    getExperiment(worldId, id),
+    listFlags(worldId),
+    listWorkspaceRules(worldId),
+  ]);
   if (!exp) notFound();
+  const rules = rulesFor(allRules, exp.tags);
+  const forced = forcedAsk(allRules, exp.tags);
 
   const initial: Settings = {
     mode: exp.mode === "auto" ? "auto" : "ask",
@@ -23,6 +30,7 @@ async function Setup({ id }: { id: string }) {
     decision_day: exp.decisionDay,
     flag_key: exp.flagKey,
     context_for_claude: exp.contextForClaude,
+    who_to_ask: exp.whoToAsk,
   };
   const decisionDays = [];
   for (let d = DECISION_DAY_MIN; d <= DECISION_DAY_MAX; d++) {
@@ -60,6 +68,7 @@ async function Setup({ id }: { id: string }) {
             decisionDays={decisionDays}
             today={world.day}
             locked={world.revealed}
+            forcedAskReason={forced ? forced.text : null}
           />
         </div>
 
@@ -87,6 +96,23 @@ async function Setup({ id }: { id: string }) {
               <br />
               Day {exp.startDay} · {shortDate(dayToDate(exp.startDay))}
             </div>
+          </section>
+          <section aria-labelledby="rules" className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-5">
+            <h2 id="rules" className="m-0 text-base font-semibold">
+              Workspace rules
+            </h2>
+            <div className="text-[13px] text-muted">
+              Every experiment inherits these. It can be stricter, never looser.
+              {exp.tags.length > 0 && <> Tags: {exp.tags.join(", ")}.</>}
+            </div>
+            <ul className="m-0 flex flex-col gap-1.5 pl-5 text-[13px]">
+              {rules.map((r) => (
+                <li key={r.id}>
+                  {r.text}
+                  <span className="text-muted"> · {r.kind === "force_ask" ? "forces Ask mode" : "checked on every call"}</span>
+                </li>
+              ))}
+            </ul>
           </section>
           <section className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-5">
             <div className="font-semibold">Flag (simulated)</div>
