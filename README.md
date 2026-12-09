@@ -1,29 +1,29 @@
 # Claude Steward prototype
 
-Claude Steward is a product concept for Anthropic: an agent that watches a team's product experiments and makes the launch, kill or extend call, with a confidence it can be held to. This repo is the working prototype that goes with the take-home's capability prediction and product proposal.
+Claude Steward is a product concept: an agent that watches a team's product experiments, predicts where each one will land at 90 days, and makes the launch, extend, tweak, kill or ask call, with a confidence it can be held to. This repo is its working prototype. The design is in the [technical spec](docs/specs/prototype-technical-spec.md).
 
-**Live:** https://steward-ruddy-eight.vercel.app (sign in with GitHub)
+**Live:** https://steward-ruddy-eight.vercel.app (no sign-in; each browser gets its own world)
 
-**Status:** the simulator and the Home, Review and Setup screens are live. The agents and Trust analytics are still being built, and the agents may become scripted responses rather than live API calls (see [ARCHITECTURE.md](ARCHITECTURE.md#status-and-expected-change)).
+**Status:** the simulator and the Home, Review (becoming Decision) and Setup screens are live. The scripted agents, the Audit, Trust analytics and the backtest are being built in steps 6 to 8 of the [build plan](docs/plans).
 
 ## What it demonstrates
 
-The proposal argues that the hard part of running experiments is not computing a p-value but judging what the numbers mean, and that a team will only hand that judgment to Claude once it can see Claude's track record. The prototype makes that concrete:
+The proposal argues that the hard part of running experiments is not computing a p-value but judging what the numbers mean, and that a team will only hand that judgment to Claude once it can see Claude's track record. The prototype shows the product's shape:
 
-- **A simulated company.** "Fieldnote", a fictional B2B note-taking SaaS, runs six A/B tests. Each one hides a known true effect and a planted trap: a novelty effect, a segment-only win, a guardrail breach that shows only in support tickets, a latency regression, and a lucky streak that crosses p < 0.05 early.
-- **Claude's calls.** A Monitor agent flags anomalies as days pass, and a Review agent recommends launch, launch to one segment, kill or extend, with confidence, evidence and what would change its mind.
-- **Ask or Auto, per experiment.** In Ask mode the PM agrees or overrides. In Auto mode Steward acts on the (simulated) feature flag itself, but only inside the permissions and confidence threshold set for that experiment. Permissions are enforced in code, not in the prompt.
-- **An Audit and trust analytics.** Skip 90 days reveals what really happened, scores every call Claude made, and compares Claude with the naive "ship if p < 0.05 on decision day" rule on the same data.
+- **A simulated company.** "Fieldnote", a fictional B2B note-taking SaaS, runs six A/B tests. Each hides a known true effect and a planted trap: a novelty effect, a segment-only win, a guardrail breach that shows only in support tickets, a latency regression, and a lucky streak that crosses p < 0.05 early.
+- **Claude's calls.** Monitor flags anomalies as days pass. The decision agent predicts the 90-day rate on the primary metric, then calls launch, launch to one segment, extend, tweak, kill or ask, with its checks, confidence and what would change its mind.
+- **Ask or Auto, per experiment.** In Ask mode the call waits for the person named in "who to ask", who agrees or overrides with a reason. In Auto mode Steward changes the (simulated) feature flag itself, but only inside the experiment's permissions and confidence threshold, and never where a workspace rule forces Ask. These checks run in code.
+- **An Audit and Trust analytics.** Skip 90 days reveals what really happened, scores every call at 30 and 90 days, and shows track record, team agreement, override rate and calibration. A backtest on about 24 past experiments compares Claude with the naive "ship if p < 0.05" rule.
 
-The world is fake on purpose: because the right answers are known, the Audit score means something.
+**The agents are scripted.** Their alerts and recommendations are hand-written responses keyed to the experiment and the simulated day, and no Claude API call is made. The prototype demonstrates the product around the agent (trust, permissions, the Audit), not live model quality. The scripts are honest: Claude gets 5 of the 6 live experiments right, and its one miss is a low-confidence call.
 
 ## Suggested 5-minute tour
 
-1. Sign in with GitHub. You get your own world, opening on day 4 of the experiments.
-2. On **Home**, use the Simulator bar (the dashed box at the top) to **Advance a day** a few times and watch the running experiments.
-3. Open **Dark mode default** around day 5: it looks like a significant win. Open **New pricing page** after day 9 and check the tickets guardrail.
-4. Open **AI summary button** and look at the segment table: flat overall, but not for every workspace size.
-5. Advance to day 14 (decision day), review each experiment, then **Skip 90 days** to see what happened.
+1. Open the live link. Your world opens on day 4 of the experiments.
+2. On **Home**, use the Simulator bar (the dashed box at the top) to **Advance a day** a few times and watch the Monitor feed.
+3. Open **Dark mode default** around day 5: it looks like a significant win. Click **Ask Claude now** and see why it says extend.
+4. Open **New pricing page** after day 9 and check the tickets guardrail and the workspace rule that forces Ask.
+5. Advance to day 14, agree with or override each call, then **Skip 90 days** and open **Trust analytics**.
 6. **Reset** puts your world back to the start. Nobody else sees your world.
 
 ## Run it locally
@@ -33,19 +33,17 @@ Needs Node 24 (`nvm use` reads `.nvmrc`), pnpm, and a Neon Postgres database.
 ```sh
 git clone https://github.com/juandiegocastrillon/steward && cd steward
 nvm use && pnpm install
-cp .env.example .env.local          # fill in the values it lists
-# Put a Neon dev branch's DATABASE_URL and DATABASE_URL_UNPOOLED in .env.development.local
+cp .env.example .env.development.local   # DATABASE_URL (a Neon dev branch), COOKIE_SECRET, CRON_SECRET
 pnpm db:migrate && pnpm db:seed
-pnpm dev                            # http://localhost:3000
+pnpm dev                                 # http://localhost:3000
 ```
 
-Checks: `pnpm test` (unit tests), `pnpm sim:check` (each planted trap gives its intended signal), `pnpm lint`.
+Checks: `pnpm test` (unit tests, including the scripts' schemas), `pnpm sim:check` (each planted trap gives its intended signal), `pnpm lint`.
 
 Local work uses a separate Neon `dev` branch, never production. Production migrations run with `pnpm db:migrate:prod`, and pushes to `main` deploy to Vercel.
 
 ## Where things are
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): how the prototype is built.
+- [docs/specs](docs/specs/prototype-technical-spec.md): the technical spec, with the system diagram, stack, data model and agents.
 - [docs/intent](docs/intent): the capability prediction and product proposal.
-- [docs/specs](docs/specs/prototype-technical-spec.md): the full technical spec.
 - [docs/plans](docs/plans): the step-by-step build plans.
