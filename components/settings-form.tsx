@@ -28,6 +28,7 @@ export function SettingsForm({
   today,
   locked,
   forcedAskReason,
+  autoSuggestion,
 }: {
   experimentId: string;
   primaryMetric: string;
@@ -37,6 +38,7 @@ export function SettingsForm({
   today: number;
   locked: boolean;
   forcedAskReason: string | null;
+  autoSuggestion: { right: number; of: number } | null;
 }) {
   const router = useRouter();
   const [s, setS] = useState<Settings>(initial);
@@ -96,6 +98,12 @@ export function SettingsForm({
         <h2 id="mode" className="m-0 text-base font-semibold">
           Claude&apos;s mode for this experiment
         </h2>
+        {autoSuggestion && (
+          <div className="rounded-xl bg-moss-soft px-4 py-3 text-[13px] text-moss-ink">
+            <span className="font-semibold">Claude suggests Auto:</span> right on {autoSuggestion.right} of{" "}
+            {autoSuggestion.of} similar past experiments (by tag, from the backtest on Trust analytics).
+          </div>
+        )}
         <div role="radiogroup" aria-label="Mode" className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
           {modeCard("ask", "Ask", "Claude recommends at the decision point, and you agree or override. Both calls go to the Audit.")}
           {modeCard("auto", "Auto", "Claude launches, stops or extends on its own within the limits below, and asks you when anything falls outside them.")}

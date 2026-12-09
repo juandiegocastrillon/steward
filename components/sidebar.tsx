@@ -1,4 +1,5 @@
-import { NavLinks } from "@/components/nav-links";
+import { Suspense } from "react";
+import { NavLinks, NavList } from "@/components/nav-links";
 
 export function SidebarFrame({ children }: { children?: React.ReactNode }) {
   return (
@@ -12,7 +13,9 @@ export function SidebarFrame({ children }: { children?: React.ReactNode }) {
         </svg>
         Claude Steward
       </div>
-      <NavLinks />
+      <Suspense fallback={<NavList />}>
+        <NavLinks />
+      </Suspense>
       {children}
     </nav>
   );

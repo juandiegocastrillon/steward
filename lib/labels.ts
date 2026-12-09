@@ -37,6 +37,12 @@ export const STATUS_LABELS: Record<string, string> = {
   tweaking: "Sent back for a tweak",
 };
 
+const SEGMENT_SHORT: Record<string, string> = {
+  solo: "1-seat workspaces",
+  team_2_9: "2–9 seat workspaces",
+  team_10_plus: "10+ seat workspaces",
+};
+
 export const DECISION_LABELS: Record<string, string> = {
   launch: "Launch",
   launch_to_segment: "Launch to one segment",
@@ -48,7 +54,7 @@ export const DECISION_LABELS: Record<string, string> = {
 
 // "Launch to Workspace size: 10+ seats", "Stop", ...
 export function decisionLabel(decision: string, segment?: string | null): string {
-  if (decision === "launch_to_segment" && segment) return `Launch to ${segmentLabel(segment).replace("Workspace size: ", "")} workspaces`;
+  if (decision === "launch_to_segment" && segment) return `Launch to ${SEGMENT_SHORT[segment] ?? segmentLabel(segment)} only`;
   return DECISION_LABELS[decision] ?? decision;
 }
 

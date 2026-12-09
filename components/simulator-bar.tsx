@@ -46,6 +46,8 @@ export function SimulatorBar({
     const data = await res.json().catch(() => ({}));
     setPending(null);
     if (!res.ok) setMessage(data.error ?? "Something went wrong.");
+    // Skip 90 days reveals the outcomes: show how Claude's calls held up.
+    else if (path === "skip90") router.push("/trust");
     router.refresh();
   }
 

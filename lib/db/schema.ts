@@ -137,6 +137,8 @@ export const groundTruth = pgTable(
     worldId: worldId(),
     experimentId: text().notNull(),
     trueEffect: jsonb().notNull(),
+    // { control, treatment, segmentLaunch? }: measured primary rates (lib/sim/scenario.ts).
+    outcome30d: jsonb().notNull().default({}),
     outcome90d: jsonb().notNull(),
     correctCall: text().notNull(), // launch | launch_to_segment | kill | extend
   },
@@ -202,7 +204,13 @@ export const recommendations = pgTable(
     overrideReason: text(),
     respondedAt: timestamp({ withTimezone: true }),
     acted: boolean().notNull().default(false),
-    score: text(), // correct | wrong | undecided, set by Skip 90 days
+    // Set by Skip 90 days: the primary rate measured if the call was followed, whether
+    // the 90-day one fell inside the predicted interval, and the call's score (only the
+    // decision-date call is scored; earlier ones are not_scored).
+    measuredRate30d: real("measured_rate_30d"),
+    measuredRate90d: real("measured_rate_90d"),
+    withinInterval: boolean(),
+    score: text(), // correct | wrong | not_scored
     createdAt: createdAt(),
   },
   (t) => [index().on(t.worldId)],

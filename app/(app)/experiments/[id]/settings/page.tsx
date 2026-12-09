@@ -7,6 +7,7 @@ import { forcedAsk, rulesFor } from "@/lib/experiments";
 import { getExperiment, listFlags, listWorkspaceRules } from "@/lib/db/queries";
 import { metricLabel, rate, shortDate } from "@/lib/labels";
 import { currentWorld } from "@/lib/session";
+import { autoSuggestion } from "@/lib/trust";
 import { dayToDate } from "@/lib/sim/clock";
 
 async function Setup({ id }: { id: string }) {
@@ -19,6 +20,7 @@ async function Setup({ id }: { id: string }) {
   if (!exp) notFound();
   const rules = rulesFor(allRules, exp.tags);
   const forced = forcedAsk(allRules, exp.tags);
+  const suggestion = autoSuggestion(exp.tags, allRules);
 
   const initial: Settings = {
     mode: exp.mode === "auto" ? "auto" : "ask",
@@ -69,6 +71,7 @@ async function Setup({ id }: { id: string }) {
             today={world.day}
             locked={world.revealed}
             forcedAskReason={forced ? forced.text : null}
+            autoSuggestion={suggestion}
           />
         </div>
 

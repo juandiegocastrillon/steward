@@ -20,7 +20,8 @@ import { ensureWorld, seedWorld, type Tx } from "../db/seed";
 import { forcedAsk, statusForDecisionDay, type Settings } from "../experiments";
 import { dateToDay, dayToDate } from "./clock";
 import { generateDay } from "./generate";
-import { EVENT_DEFAULTS, isCorrectCall, type EventKind, type ScenarioEvent } from "./scenario";
+import { EVENT_DEFAULTS, isCorrectCall, type EventKind, type MeasuredOutcome, type ScenarioEvent } from "./scenario";
+import { measuredFor } from "../trust";
 
 export class SimError extends Error {
   constructor(
@@ -304,28 +305,58 @@ export async function skip90(worldId: string): Promise<WorldState> {
     await catchUp(tx, worldId, end);
     await setDay(tx, worldId, end);
 
-    const recs = await tx
-      .select({
-        id: recommendations.id,
-        decision: recommendations.decision,
-        segment: recommendations.segment,
-        correctCall: groundTruth.correctCall,
-      })
-      .from(recommendations)
-      .innerJoin(
-        groundTruth,
-        and(
-          eq(groundTruth.worldId, recommendations.worldId),
-          eq(groundTruth.experimentId, recommendations.experimentId),
-        ),
-      )
-      .where(eq(recommendations.worldId, worldId));
-    for (const r of recs) {
-      const score = isCorrectCall(r.correctCall, r.decision, r.segment) ? "correct" : "wrong";
-      await tx.update(recommendations).set({ score }).where(eq(recommendations.id, r.id));
-    }
+    await scoreAll(tx, worldId);
     return { ...s, day: end, simDate: dayToDate(end), revealed: true };
   });
+}
+
+// Fills each call's measured 30- and 90-day rates (as if the call was followed),
+// whether the 90-day rate fell inside the predicted interval, and scores each
+// experiment's latest call against the planted truth. Earlier calls are not scored.
+async function scoreAll(tx: Tx, worldId: string) {
+  const recs = await tx
+    .select({
+      id: recommendations.id,
+      experimentId: recommendations.experimentId,
+      decision: recommendations.decision,
+      segment: recommendations.segment,
+      low: recommendations.predictedLow,
+      high: recommendations.predictedHigh,
+      correctCall: groundTruth.correctCall,
+      outcome30d: groundTruth.outcome30d,
+      outcome90d: groundTruth.outcome90d,
+    })
+    .from(recommendations)
+    .innerJoin(
+      groundTruth,
+      and(
+        eq(groundTruth.worldId, recommendations.worldId),
+        eq(groundTruth.experimentId, recommendations.experimentId),
+      ),
+    )
+    .where(eq(recommendations.worldId, worldId))
+    .orderBy(asc(recommendations.id));
+  const latest = new Map(recs.map((r) => [r.experimentId, r.id]));
+  for (const r of recs) {
+    const m30 = measuredFor(r.decision, r.outcome30d as Partial<MeasuredOutcome>);
+    const m90 = measuredFor(r.decision, r.outcome90d as Partial<MeasuredOutcome>);
+    const score =
+      latest.get(r.experimentId) !== r.id
+        ? "not_scored"
+        : isCorrectCall(r.correctCall, r.decision, r.segment)
+          ? "correct"
+          : "wrong";
+    await tx
+      .update(recommendations)
+      .set({
+        score,
+        measuredRate30d: m30,
+        measuredRate90d: m90,
+        // Rates are rounded to 0.1 pt on screen, so compare at that precision.
+        withinInterval: m90 === null ? null : m90 >= r.low - 5e-4 && m90 <= r.high + 5e-4,
+      })
+      .where(eq(recommendations.id, r.id));
+  }
 }
 
 // Reset: delete this world's rows (agent runs included) and seed it again.
