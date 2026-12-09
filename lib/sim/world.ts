@@ -156,7 +156,7 @@ export async function advance(worldId: string): Promise<WorldState> {
   return state;
 }
 
-// Step 6 runs Monitor here on Auto-mode experiments (access code only).
+// Step 7 runs the scripted Monitor here, and the decision agent on Auto-mode experiments.
 async function afterAdvance(worldId: string) {
   void worldId;
 }
@@ -229,8 +229,7 @@ export async function skip90(worldId: string): Promise<WorldState> {
   });
 }
 
-// Reset: delete this world's rows and seed it again. agent_runs and spend_ledger
-// hang off the visitor, so cost history stays.
+// Reset: delete this world's rows (agent runs included) and seed it again.
 export async function reset(worldId: string): Promise<WorldState> {
   await ensureWorld(worldId);
   return db.transaction(async (tx) => {

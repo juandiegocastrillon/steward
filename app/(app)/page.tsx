@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { KillSwitch } from "@/components/kill-switch";
 import { Badge, Card, FlagLink, ModeBadge, SectionTitle, StatusBadge, buttonPrimary } from "@/components/ui";
-import { agentsEnabled } from "@/lib/agents/guard";
 import { listExperiments, openAlerts, type ExperimentListItem } from "@/lib/db/queries";
 import { longDate, metricLabel, points, pValue, rate, SIGNIFICANCE } from "@/lib/labels";
 import { currentWorld } from "@/lib/session";
@@ -39,12 +37,8 @@ function MonitorCell({ e }: { e: ExperimentListItem }) {
 }
 
 async function Home() {
-  const { visitor, world, worldId } = await currentWorld();
-  const [list, alerts, enabled] = await Promise.all([
-    listExperiments(worldId),
-    openAlerts(worldId),
-    visitor.isAdmin ? agentsEnabled() : Promise.resolve(true),
-  ]);
+  const { world, worldId } = await currentWorld();
+  const [list, alerts] = await Promise.all([listExperiments(worldId), openAlerts(worldId)]);
   const ready = list.filter((e) => e.status === "ready_for_review");
   const running = list.filter((e) => e.status === "running");
   const decided = list.filter((e) => e.status !== "running" && e.status !== "ready_for_review");
@@ -63,8 +57,6 @@ async function Home() {
             has a decision date, when Claude makes the launch, kill or extend call.
           </div>
         </header>
-
-        {visitor.isAdmin && <KillSwitch enabled={enabled} />}
 
         {ready.length > 0 && (
           <section aria-labelledby="ready" className="flex flex-col gap-3">
@@ -168,7 +160,7 @@ async function Home() {
         </div>
         {alerts.length === 0 ? (
           <div className="rounded-xl bg-panel px-4 py-3.5 text-muted">
-            No alerts yet. The Monitor agent arrives in step 6; until then, spot the problems by eye on
+            No alerts yet. The Monitor agent arrives in step 7; until then, spot the problems by eye on
             each Review page.
           </div>
         ) : (

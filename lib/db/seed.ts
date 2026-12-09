@@ -26,7 +26,7 @@ async function insertContents(tx: Tx, built: ReturnType<typeof buildWorld>) {
   if (built.tickets.length) await tx.insert(tickets).values(built.tickets);
 }
 
-// Deletes the world (its rows go by cascade; agent_runs and spend_ledger stay)
+// Deletes the world (its rows, agent runs included, go by cascade)
 // and seeds it again. Runs inside the caller's transaction.
 export async function seedWorld(tx: Tx, worldId: string) {
   await tx.delete(worlds).where(eq(worlds.id, worldId));

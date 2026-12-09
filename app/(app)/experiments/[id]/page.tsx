@@ -326,7 +326,7 @@ async function Review({ id }: { id: string }) {
           <section className="flex flex-col gap-2 rounded-2xl bg-panel px-5 py-4">
             <div className="font-semibold">Monitor alerts</div>
             {alerts.length === 0 ? (
-              <div className="text-[13px] text-muted">None. The Monitor agent arrives in step 6.</div>
+              <div className="text-[13px] text-muted">None. The Monitor agent arrives in step 7.</div>
             ) : (
               alerts.map((a) => (
                 <div key={a.id} className="rounded-[10px] bg-white px-3 py-2 text-[13px]">

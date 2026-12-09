@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { deleteIdleWorlds } from "@/lib/cleanup";
+import { deleteIdleVisitors } from "@/lib/cleanup";
 
 // Daily Vercel cron (vercel.json). Vercel sends `Authorization: Bearer $CRON_SECRET`.
 export async function GET(request: Request) {
@@ -9,5 +9,5 @@ export async function GET(request: Request) {
   if (!secret || given.length !== expected.length || !timingSafeEqual(given, expected)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return Response.json(await deleteIdleWorlds());
+  return Response.json(await deleteIdleVisitors());
 }
