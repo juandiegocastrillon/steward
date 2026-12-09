@@ -1,6 +1,6 @@
 # Claude Steward prototype
 
-Claude Steward is a product concept: an agent that watches a team's product experiments, predicts where each one will land at 90 days, and makes the launch, extend, tweak, kill or ask call, with a confidence it can be held to. This repo is its working prototype. The design is in the [technical spec](docs/specs/prototype-technical-spec.md).
+Claude Steward is a product concept: an agent that watches a team's product experiments, predicts where each one will land at 90 days, and makes the launch, extend, tweak, kill or ask call, with a confidence it can be held to. This repo is its working prototype. How it is built is in the [technical spec](docs/specs/prototype-technical-spec.md).
 
 **Live:** https://steward-ruddy-eight.vercel.app (no sign-in; each browser gets its own world)
 
@@ -44,6 +44,6 @@ Local work uses a separate Neon `dev` branch, never production. Production migra
 
 ## Where things are
 
-- [docs/specs](docs/specs/prototype-technical-spec.md): the technical spec, with the system diagram, stack, data model and agents.
+- [docs/specs/prototype-technical-spec.md](docs/specs/prototype-technical-spec.md): the technical spec, with the system diagram, data model, scripted agents, screens and routes.
 - [docs/intent](docs/intent): the capability prediction and product proposal.
 - [docs/plans](docs/plans): the step-by-step build plans.

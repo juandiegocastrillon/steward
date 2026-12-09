@@ -2,9 +2,10 @@
 
 Start with these:
 
-- [README.md](README.md): what the prototype is, the demo tour, and how to run it locally.
-- [docs/specs/prototype-technical-spec.md](docs/specs/prototype-technical-spec.md): the technical spec. System diagram, stack, access and cost controls, data model, simulator, agents, screens and API routes.
+- [README.md](README.md): what the prototype is, the tour, and how to run it locally.
+- [docs/specs/prototype-technical-spec.md](docs/specs/prototype-technical-spec.md): the technical spec and source of truth for the design (system diagram, data model, scripted agents, screens and routes, build plan).
+- [docs/plans](docs/plans): one plan per build step.
 
-The step-by-step build plans are in [docs/plans](docs/plans).
+When a change departs from the spec, update the spec in the same change.
 
 @AGENTS.md
