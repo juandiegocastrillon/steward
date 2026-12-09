@@ -33,7 +33,8 @@ Needs Node 24 (`nvm use` reads `.nvmrc`), pnpm, and a Neon Postgres database.
 ```sh
 git clone https://github.com/juandiegocastrillon/steward && cd steward
 nvm use && pnpm install
-cp .env.example .env.development.local   # DATABASE_URL (a Neon dev branch), COOKIE_SECRET, CRON_SECRET
+# Fill in DATABASE_URL and DATABASE_URL_UNPOOLED (a Neon dev branch), COOKIE_SECRET, CRON_SECRET
+cp .env.example .env.development.local
 pnpm db:migrate && pnpm db:seed
 pnpm dev                                 # http://localhost:3000
 ```
