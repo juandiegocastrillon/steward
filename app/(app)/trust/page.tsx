@@ -1,15 +1,28 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { CalibrationChart, type CalPoint } from "@/components/trust-charts";
 import { Badge, Card, SectionTitle } from "@/components/ui";
-import { auditRows, liveComparison, type AuditRow } from "@/lib/db/trust-queries";
-import { decisionLabel, metricLabel, pValue, rate } from "@/lib/labels";
+import { listWorkspaceRules } from "@/lib/db/queries";
+import { auditRows, liveKinds, liveTruth, type AuditRow } from "@/lib/db/trust-queries";
+import { decisionLabel, metricLabel, rate } from "@/lib/labels";
 import { BACKTEST } from "@/lib/mock/backtest";
 import { currentWorld } from "@/lib/session";
-import { backtestCalls, backtestSummary, calibration, OVERRIDE_KILL_LINE, share } from "@/lib/trust";
+import {
+  AUTO_MIN_EXPERIMENTS,
+  AUTO_MIN_SHARE,
+  OVERRIDE_KILL_LINE,
+  outcomeOf,
+  pastOutcome,
+  recordByTag,
+  recordOf,
+  share,
+  verdictFor,
+  type Outcome,
+  type Verdict,
+} from "@/lib/trust";
 
-// Trust analytics: the Audit of every call, the track record, team agreement,
-// override rate, calibration, Claude against "ship if p<0.05", and the backtest.
+// Trust analytics, for the PM's question "can I let Claude act on its own here?":
+// the track record by kind of experiment with a suggestion for each, what Claude
+// caught and missed, overrides and who was right, the Audit, and the past experiments.
 
 const pctOf = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 
@@ -100,25 +113,95 @@ function AuditTable({ rows, revealed }: { rows: AuditRow[]; revealed: boolean })
   );
 }
 
+const VERDICT: Record<Verdict, React.ReactNode> = {
+  auto: <Badge tone="moss">Ready for Auto</Badge>,
+  ask: <Badge tone="clay">Keep Ask</Badge>,
+  rule: <Badge tone="sky">Ask: workspace rule</Badge>,
+  thin: <Badge>Too few to tell</Badge>,
+};
+
+const VERDICT_NOTE: Record<Verdict, string> = {
+  auto: `Right on at least ${Math.round(AUTO_MIN_SHARE * 100)}% of ${AUTO_MIN_EXPERIMENTS}+ past experiments`,
+  ask: `Right on under ${Math.round(AUTO_MIN_SHARE * 100)}% of past experiments`,
+  rule: "A workspace rule keeps these on Ask",
+  thin: `Fewer than ${AUTO_MIN_EXPERIMENTS} past experiments`,
+};
+
+type Named = { name: string; live: boolean };
+
+function NameList({ title, items, tone, empty }: { title: string; items: Named[]; tone?: "warn"; empty: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className={`text-[13px] font-medium ${tone === "warn" ? "text-clay-ink" : ""}`}>
+        {title} <span className="text-muted">· {items.length}</span>
+      </div>
+      {items.length ? (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[13px]">
+          {items.map((i) => (
+            <li key={`${i.live}-${i.name}`}>
+              {i.name} {i.live ? <Badge tone="iris">Live</Badge> : <span className="text-xs text-muted">past</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="m-0 text-[13px] text-muted">{empty}</p>
+      )}
+    </div>
+  );
+}
+
+const kindLabel = (tag: string) => (tag.length <= 2 ? tag.toUpperCase() : tag[0].toUpperCase() + tag.slice(1));
+
+const ships = (decision: string) => decision === "launch" || decision === "launch_to_segment";
+const truthShips = (correctCall: string) => correctCall.split("|").some((c) => c.startsWith("launch"));
+
 async function Trust() {
   const { world, worldId } = await currentWorld();
   const revealed = world.revealed;
-  const [rows, live] = await Promise.all([auditRows(worldId), liveComparison(worldId, revealed)]);
-  const bt = backtestSummary();
+  const [rows, truth, kinds, rules] = await Promise.all([
+    auditRows(worldId),
+    liveTruth(worldId, revealed),
+    liveKinds(worldId),
+    listWorkspaceRules(worldId),
+  ]);
+  const past = recordOf();
 
+  // Live: only each experiment's latest call is scored.
   const scored = rows.filter((r) => r.score === "correct" || r.score === "wrong");
   const right = scored.filter((r) => r.score === "correct").length;
   const answered = rows.filter((r) => r.userResponse !== "pending");
-  const agreed = answered.filter((r) => r.userResponse === "agree").length;
-  const overridden = answered.length - agreed;
-  const overrideRate = share(overridden, answered.length);
-  const measured = rows.filter((r) => r.withinInterval !== null);
+  const overrides = answered.filter((r) => r.userResponse === "override");
+  const overrideRate = share(overrides.length, answered.length);
+  const scoredOverrides = overrides.filter((r) => r.score === "correct" || r.score === "wrong");
+  const teamRightOnOverrides = scoredOverrides.filter((r) => r.score === "wrong").length;
 
-  const liveCalls = revealed ? scored.map((r) => ({ confidence: r.confidence, right: r.score === "correct" })) : [];
-  const toPoints = (calls: { confidence: number; right: boolean }[]): CalPoint[] =>
-    calibration(calls).map((p) => ({ x: p.confidence * 100, y: p.right * 100, n: p.n, label: p.label }));
-  const claudePoints = toPoints([...backtestCalls("claude"), ...liveCalls]);
-  const teamPoints = toPoints(backtestCalls("team"));
+  // Ship / don't-ship outcomes, past and (once revealed) live.
+  const outcomes: Record<Outcome, Named[]> = { stopped_bad: [], shipped_bad: [], held_back_good: [], shipped_good: [] };
+  for (const e of BACKTEST) outcomes[pastOutcome(e)].push({ name: e.name, live: false });
+  for (const r of scored) {
+    const t = truth.get(r.experimentId);
+    if (t) outcomes[outcomeOf(ships(r.decision), truthShips(t))].push({ name: r.experimentName, live: true });
+  }
+  for (const k of Object.keys(outcomes) as Outcome[]) outcomes[k].sort((a, b) => Number(b.live) - Number(a.live));
+  const bad = outcomes.stopped_bad.length + outcomes.shipped_bad.length;
+
+  // By kind of experiment (each experiment's first tag): the backtest record, the
+  // live record, and the suggestion.
+  const pastByTag = new Map(recordByTag().map((r) => [r.tag, r]));
+  const tags = [...new Set([...BACKTEST, ...kinds].map((e) => e.tags[0]).filter(Boolean))];
+  const byKind = tags
+    .map((tag) => {
+      const live = scored.filter((r) => r.tags.includes(tag));
+      return {
+        tag,
+        past: pastByTag.get(tag) ?? null,
+        liveRight: live.filter((r) => r.score === "correct").length,
+        liveN: live.length,
+        experiments: kinds.filter((k) => k.tags.includes(tag)),
+        verdict: verdictFor(tag, rules),
+      };
+    })
+    .sort((a, b) => (b.past?.n ?? 0) - (a.past?.n ?? 0) || a.tag.localeCompare(b.tag));
 
   return (
     <div className="mx-auto flex max-w-[1280px] flex-col gap-6">
@@ -126,40 +209,118 @@ async function Trust() {
         <div className="text-xs tracking-wider text-muted uppercase">Fieldnote · Growth experiments</div>
         <h1 className="m-0 font-serif text-3xl font-medium">Trust analytics</h1>
         <div className="max-w-[820px] text-muted">
-          Was Claude right, did the team agree, and is it calibrated? Live calls are scored against the
-          measured result after Skip 90 days; the backtest replays {bt.n} past Fieldnote experiments with
-          known outcomes. Claude&apos;s responses are scripted for this demo.
+          Can you let Claude act on its own? Here is how its calls held up at 90 days: on {past.n} past Fieldnote
+          experiments with known outcomes, and on the live ones once you Skip 90 days. Claude&apos;s responses are
+          scripted for this demo.
         </div>
         {!revealed && (
           <div className="rounded-xl bg-sky-soft px-4 py-3 text-[13px] text-sky-ink">
-            Live scores appear after Skip 90 days. Until then, the Audit lists the calls and how the team answered.
+            Live results appear after Skip 90 days. Until then, the record below is the past experiments, and the Audit
+            lists the live calls and how the team answered.
           </div>
         )}
       </header>
 
       <section aria-label="Headline numbers" className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
         <Tile
-          label="Track record (live)"
-          value={revealed ? pctOf(right, scored.length) : "—"}
-          note={revealed ? `${right} of ${scored.length} decision-date calls right` : "After Skip 90 days"}
+          label="Held up at 90 days (live)"
+          value={revealed ? `${right} of ${scored.length}` : "—"}
+          note={revealed ? "Decision-date calls that turned out right" : "After Skip 90 days"}
         />
         <Tile
-          label="Team agreement"
-          value={pctOf(agreed, answered.length)}
-          note={`${agreed} of ${answered.length} answered calls agreed`}
+          label="Held up at 90 days (past)"
+          value={`${past.claudeRight} of ${past.n}`}
+          note={`The team's own calls: ${past.teamRight} of ${past.n}`}
         />
         <Tile
-          label="Override rate"
-          value={pctOf(overridden, answered.length)}
+          label="Claude right when you disagreed"
+          value={`${past.claudeWonDisagreements} of ${past.disagreed}`}
+          note="Past experiments where Claude's call and the team's differed"
+        />
+        <Tile
+          label="Overrides (live)"
+          value={pctOf(overrides.length, answered.length)}
           tone={overrideRate > OVERRIDE_KILL_LINE ? "warn" : undefined}
-          note={`Kill line ${Math.round(OVERRIDE_KILL_LINE * 100)}%: above it, Claude isn't earning trust`}
-        />
-        <Tile
-          label="Predictions inside their interval"
-          value={revealed ? pctOf(measured.filter((r) => r.withinInterval).length, measured.length) : "—"}
-          note={revealed ? `${measured.filter((r) => r.withinInterval).length} of ${measured.length} calls, measured at 90 days` : "After Skip 90 days"}
+          note={
+            revealed && scoredOverrides.length
+              ? `${overrides.length} of ${answered.length} answered; the team was right on ${teamRightOnOverrides} of ${scoredOverrides.length}`
+              : `${overrides.length} of ${answered.length} answered. Above ${Math.round(OVERRIDE_KILL_LINE * 100)}%, Claude isn't earning trust`
+          }
         />
       </section>
+
+      <Card aria-labelledby="kinds" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <SectionTitle id="kinds">By kind of experiment</SectionTitle>
+          <div className="text-[13px] text-muted">
+            Where Claude&apos;s record is strong enough to let it act on its own. Setup suggests Auto on the same terms.
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] border-collapse text-[13px]">
+            <thead>
+              <tr className="text-left text-xs text-muted">
+                <th className="py-2 pr-3 font-medium">Kind</th>
+                <th className="py-2 pr-3 font-medium">Past: Claude right</th>
+                <th className="py-2 pr-3 font-medium">Past: team right</th>
+                <th className="py-2 pr-3 font-medium">Live: Claude right</th>
+                <th className="py-2 pr-3 font-medium">Live experiments</th>
+                <th className="py-2 font-medium">Suggestion</th>
+              </tr>
+            </thead>
+            <tbody>
+              {byKind.map((k) => (
+                <tr key={k.tag} className="border-t border-line-soft align-top">
+                  <td className="py-2 pr-3 font-medium">{kindLabel(k.tag)}</td>
+                  <td className="py-2 pr-3">{k.past ? `${k.past.claudeRight} of ${k.past.n}` : <span className="text-muted">None</span>}</td>
+                  <td className="py-2 pr-3">{k.past ? `${k.past.teamRight} of ${k.past.n}` : <span className="text-muted">None</span>}</td>
+                  <td className="py-2 pr-3">
+                    {!k.experiments.length ? (
+                      <span className="text-muted">None</span>
+                    ) : revealed && k.liveN ? (
+                      `${k.liveRight} of ${k.liveN}`
+                    ) : (
+                      <span className="text-muted">After Skip 90 days</span>
+                    )}
+                  </td>
+                  <td className="py-2 pr-3">
+                    {k.experiments.length ? (
+                      k.experiments.map((e, i) => (
+                        <span key={e.id}>
+                          {i > 0 && ", "}
+                          <Link href={`/experiments/${e.id}/settings`}>{e.name}</Link>{" "}
+                          <span className="text-xs text-muted">({e.mode === "auto" ? "Auto" : "Ask"})</span>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-muted">None</span>
+                    )}
+                  </td>
+                  <td className="py-2">
+                    {VERDICT[k.verdict]}
+                    <div className="mt-0.5 text-xs text-muted">{VERDICT_NOTE[k.verdict]}</div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card aria-labelledby="caught" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <SectionTitle id="caught">What Claude caught and missed</SectionTitle>
+          <div className="text-[13px] text-muted">
+            In ship / don&apos;t-ship terms, against what held up at 90 days. Of {bad} ideas that didn&apos;t hold up, Claude
+            stopped {outcomes.stopped_bad.length}.{!revealed && " Live experiments join after Skip 90 days."}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          <NameList title="Bad ideas stopped" items={outcomes.stopped_bad} empty="None." />
+          <NameList title="Bad ideas shipped" items={outcomes.shipped_bad} tone="warn" empty="None." />
+          <NameList title="Good ideas held back" items={outcomes.held_back_good} tone="warn" empty="None." />
+        </div>
+      </Card>
 
       <Card aria-labelledby="audit" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -173,95 +334,21 @@ async function Trust() {
         </p>
       </Card>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <Card aria-labelledby="live" className="flex flex-col gap-3">
-          <SectionTitle id="live">Claude vs “ship if p&lt;0.05” on the six live tests</SectionTitle>
-          {live ? (
-            <>
-              <table className="w-full border-collapse text-[13px]">
-                <thead>
-                  <tr className="text-left text-xs text-muted">
-                    <th className="py-2 font-medium">Experiment</th>
-                    <th className="py-2 font-medium">p&lt;0.05 on decision day</th>
-                    <th className="py-2 font-medium">Claude</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {live.map((l) => (
-                    <tr key={l.id} className="border-t border-line-soft">
-                      <td className="py-2">{l.name}</td>
-                      <td className={`py-2 ${l.p05Right ? "" : "text-clay-ink"}`}>
-                        {l.p05 === "launch" ? "Ship" : "Don't ship"} <span className="text-xs text-muted">({pValue(l.pValue)})</span>
-                        {l.p05Right ? " ✓" : " ✕"}
-                      </td>
-                      <td className={`py-2 ${l.claudeRight ? "" : "text-clay-ink"}`}>
-                        {l.claude ? decisionLabel(l.claude.decision, l.claude.segment) : "No call"}
-                        {l.claudeRight ? " ✓" : " ✕"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="text-[13px]">
-                Right: Claude <strong>{live.filter((l) => l.claudeRight).length} of 6</strong>, p&lt;0.05{" "}
-                <strong>{live.filter((l) => l.p05Right).length} of 6</strong>.
-              </div>
-            </>
-          ) : (
-            <p className="m-0 text-muted">After Skip 90 days.</p>
-          )}
-        </Card>
-
-        <Card aria-labelledby="cal" className="flex flex-col gap-3">
-          <SectionTitle id="cal">Calibration</SectionTitle>
-          <CalibrationChart claude={claudePoints} team={teamPoints} />
-          <p className="m-0 text-xs text-muted">
-            Claude: {bt.n} backtest calls{liveCalls.length ? ` plus ${liveCalls.length} live` : ""}; team: {bt.n} backtest calls.
-            Few calls per bucket, so read the shape, not the decimals.
-          </p>
-        </Card>
-      </div>
-
-      <Card aria-labelledby="backtest" className="flex flex-col gap-4">
+      <Card aria-labelledby="backtest" className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <SectionTitle id="backtest">Backtest · {bt.n} past Fieldnote experiments</SectionTitle>
+          <SectionTitle id="backtest">Past experiments · {past.n} with known outcomes</SectionTitle>
           <div className="text-[13px] text-muted">
-            Each with a known 90-day outcome: the team&apos;s call, the “ship if p&lt;0.05” rule, and Claude&apos;s scripted call on the
-            same decision-day data.
+            The team&apos;s call and Claude&apos;s scripted call on the same decision-day data, against what held up at 90 days.
           </div>
         </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
-          <Tile label="Calls right" value={`${bt.claude.right} / ${bt.n}`} note={`Team ${bt.team.right}, p<0.05 ${bt.p05.right}`} />
-          <Tile
-            label="Prediction error at 90 days"
-            value={`${(bt.claude.mae * 100).toFixed(2)} pts`}
-            note={`Team ${(bt.team.mae * 100).toFixed(2)} pts (mean absolute error)`}
-          />
-          <Tile
-            label="Rolled-back launches stopped"
-            value={`${bt.claude.caught} of ${bt.p05.reversed}`}
-            note={`Of the launches p<0.05 approved that were later reversed (${Math.round(bt.reversalBaseRate * 100)}% of its ${bt.p05.launches} launches)`}
-          />
-          <Tile
-            label="False alarms"
-            value={`${bt.claude.blockedGood} of ${bt.claude.goodLaunches}`}
-            note={`Good launches held back; p<0.05 ${bt.p05.blockedGood} of ${bt.p05.goodLaunches}`}
-          />
-          <Tile
-            label="Calibration (Brier score)"
-            value={bt.claude.brier.toFixed(3)}
-            note={`Team ${bt.team.brier.toFixed(3)}; lower is better`}
-          />
-        </div>
         <details className="rounded-xl border border-line-soft px-4 py-3">
-          <summary className="cursor-pointer text-[13px] font-medium">All {bt.n} past experiments</summary>
+          <summary className="cursor-pointer text-[13px] font-medium">All {past.n} past experiments</summary>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-[13px]">
               <thead>
                 <tr className="text-left text-xs text-muted">
                   <th className="py-2 font-medium">Experiment</th>
                   <th className="py-2 font-medium">Held up</th>
-                  <th className="py-2 font-medium">p&lt;0.05</th>
                   <th className="py-2 font-medium">Team</th>
                   <th className="py-2 font-medium">Claude</th>
                   <th className="py-2 font-medium">Claude predicted</th>
@@ -278,7 +365,6 @@ async function Trust() {
                         {e.name} <span className="text-xs text-muted">· {e.tags.join(", ")}</span>
                       </td>
                       <td className="py-1.5">{word(e.truth)}</td>
-                      <td className={`py-1.5 ${mark(e.p05)}`}>{word(e.p05)}</td>
                       <td className={`py-1.5 ${mark(e.team.call)}`}>
                         {word(e.team.call)} <span className="text-xs text-muted">{Math.round(e.team.confidence * 100)}%</span>
                       </td>

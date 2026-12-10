@@ -1,39 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { autoSuggestion, backtestCalls, backtestSummary, calibration, measuredFor } from "./trust";
+import { BACKTEST } from "./mock/backtest";
+import { autoSuggestion, measuredFor, outcomeOf, pastOutcome, recordByTag, recordOf, verdictFor } from "./trust";
 
-describe("backtest headline numbers", () => {
-  const s = backtestSummary();
+const rules = [{ id: "pricing-ask", text: "Pricing always uses Ask", kind: "force_ask", appliesTo: ["pricing"] }];
 
-  it("has 24 past experiments", () => expect(s.n).toBe(24));
-
-  it("Claude is right more often than the team and p<0.05", () => {
-    expect(s.claude.right).toBe(20);
-    expect(s.team.right).toBe(16);
-    expect(s.p05.right).toBe(16);
+describe("backtest track record", () => {
+  it("Claude is right on 20 of 24, the team on 16, and Claude wins 6 of 8 disagreements", () => {
+    expect(recordOf()).toEqual({ n: 24, claudeRight: 20, teamRight: 16, disagreed: 8, claudeWonDisagreements: 6 });
   });
 
-  it("Claude predicts more accurately and is better calibrated than the team", () => {
-    expect(s.claude.mae).toBeLessThan(s.team.mae);
-    expect(s.claude.brier).toBeLessThan(s.team.brier);
+  it("is strong on onboarding and search, weaker on pricing", () => {
+    const byTag = Object.fromEntries(recordByTag().map((r) => [r.tag, r]));
+    expect(byTag.onboarding).toMatchObject({ n: 10, claudeRight: 9, teamRight: 7 });
+    expect(byTag.search).toMatchObject({ n: 5, claudeRight: 5 });
+    expect(byTag.pricing).toMatchObject({ n: 5, claudeRight: 3 });
   });
 
-  it("Claude stops more rolled-back launches than p<0.05 at the same false-alarm rate, and misses some", () => {
-    expect(s.p05).toMatchObject({ launches: 15, reversed: 6, goodLaunches: 11, blockedGood: 2 });
-    expect(s.claude).toMatchObject({ launches: 11, reversed: 2, blockedGood: 2, caught: 5 });
-    expect(s.reversalBaseRate).toBeCloseTo(0.4);
+  it("stops 11 bad ideas, ships 2 bad ones and holds back 2 good ones", () => {
+    const count = (o: string) => BACKTEST.filter((e) => pastOutcome(e) === o).length;
+    expect([count("stopped_bad"), count("shipped_bad"), count("held_back_good"), count("shipped_good")]).toEqual([11, 2, 2, 9]);
   });
 });
 
-describe("calibration", () => {
-  it("buckets calls by confidence", () => {
-    const points = calibration(backtestCalls("claude"));
-    expect(points.reduce((a, p) => a + p.n, 0)).toBe(24);
-    for (const p of points) expect(p.right).toBeGreaterThanOrEqual(0);
+describe("outcomeOf", () => {
+  it("reads a call in ship / don't-ship terms", () => {
+    expect(outcomeOf(false, false)).toBe("stopped_bad");
+    expect(outcomeOf(true, false)).toBe("shipped_bad");
+    expect(outcomeOf(false, true)).toBe("held_back_good");
+    expect(outcomeOf(true, true)).toBe("shipped_good");
+  });
+});
+
+describe("verdictFor", () => {
+  it("suggests Auto, keeps Ask, defers to a rule, or says it's too few to tell", () => {
+    expect(verdictFor("onboarding", rules)).toBe("auto");
+    expect(verdictFor("search", rules)).toBe("auto");
+    expect(verdictFor("pricing", rules)).toBe("rule");
+    expect(verdictFor("pricing")).toBe("ask");
+    expect(verdictFor("ui", rules)).toBe("thin");
+    expect(verdictFor("notes", rules)).toBe("thin");
   });
 });
 
 describe("autoSuggestion", () => {
-  const rules = [{ id: "pricing-ask", text: "Pricing always uses Ask", kind: "force_ask", appliesTo: ["pricing"] }];
   it("suggests Auto where the record on similar experiments is strong", () => {
     expect(autoSuggestion(["onboarding"])).toEqual({ right: 9, of: 10 });
     expect(autoSuggestion(["search", "performance"])).toEqual({ right: 5, of: 5 });

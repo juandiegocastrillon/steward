@@ -4,7 +4,7 @@
 //
 // The scripts are honest: on the decision date 5 of the 6 calls match the planted
 // truth. The miss (Annual plan discount banner, a tweak) is a low-confidence call,
-// so calibration and the Audit have something real to show.
+// so the track record and the Audit have something real to show.
 
 import type { Check, DecisionEntry } from "./types";
 
