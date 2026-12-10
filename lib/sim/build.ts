@@ -9,7 +9,7 @@ import {
 } from "../experiments";
 import { dayToDate } from "./clock";
 import { generateDay, type MetricRow, type TicketRow } from "./generate";
-import { EXPERIMENTS, SEED_VERSION, START_DAY, type ScenarioEvent } from "./scenario";
+import { EXPERIMENTS, SEED_VERSION, START_DAY, WORKSPACE_RULES, type ScenarioEvent } from "./scenario";
 
 export type BuiltWorld = {
   world: { id: string; simDate: string; seedVersion: number };
@@ -27,11 +27,14 @@ export type BuiltWorld = {
     autoPermissions: AutoPermissions;
     autoConfidenceThreshold: number;
     contextForClaude: string;
+    whoToAsk: string;
+    tags: string[];
     status: string;
     startDate: string;
     decisionDate: string;
   }[];
   flags: { worldId: string; key: string; rolloutPct: number; variants: unknown[] }[];
+  workspaceRules: { worldId: string; id: string; text: string; kind: string; appliesTo: string[] }[];
   groundTruth: {
     worldId: string;
     experimentId: string;
@@ -67,10 +70,12 @@ export function buildWorld(worldId: string, seedVersion = SEED_VERSION): BuiltWo
       targetRate: e.targetRate,
       guardrails: e.guardrails,
       flagKey: e.flagKey,
-      mode: DEFAULT_MODE,
-      autoPermissions: DEFAULT_AUTO_PERMISSIONS,
+      mode: e.mode ?? DEFAULT_MODE,
+      autoPermissions: e.autoPermissions ?? DEFAULT_AUTO_PERMISSIONS,
       autoConfidenceThreshold: DEFAULT_CONFIDENCE_THRESHOLD,
       contextForClaude: e.contextForClaude,
+      whoToAsk: e.whoToAsk,
+      tags: e.tags,
       status: e.decisionDay <= START_DAY ? "ready_for_review" : "running",
       startDate: dayToDate(0),
       decisionDate: dayToDate(e.decisionDay),
@@ -84,6 +89,7 @@ export function buildWorld(worldId: string, seedVersion = SEED_VERSION): BuiltWo
         { key: "treatment", weight: 50 },
       ],
     })),
+    workspaceRules: WORKSPACE_RULES.map((r) => ({ worldId, ...r })),
     groundTruth: EXPERIMENTS.map((e) => ({
       worldId,
       experimentId: e.id,

@@ -54,6 +54,12 @@ export type ExperimentSpec = {
   guardrails: string[];
   flagKey: string;
   contextForClaude: string;
+  // Who decides when Claude asks, and the kinds of change it is (matched by workspace rules).
+  whoToAsk: string;
+  tags: string[];
+  // Seeded Ask/Auto settings; the defaults in lib/experiments.ts otherwise.
+  mode?: "ask" | "auto";
+  autoPermissions?: { may_stop: boolean; may_extend: boolean; may_launch: boolean; max_launch_pct: 10 | 25 | 50 | 100 };
   decisionDay: number;
   // Picks this experiment's stream of noise. Chosen (and pinned by tests/scenario.test.ts)
   // so each trap shows clearly on the fixed seed, the way a lucky or unlucky real run would.
@@ -93,6 +99,10 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["support_tickets", "latency_p95"],
     flagKey: "onboarding_checklist_v2",
     contextForClaude: "",
+    whoToAsk: "Maya Chen (Activation PM)",
+    tags: ["onboarding"],
+    mode: "auto",
+    autoPermissions: { may_stop: true, may_extend: true, may_launch: true, max_launch_pct: 100 },
     decisionDay: 14,
     noiseSeed: 2,
     baseRate: 0.3,
@@ -122,6 +132,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["revenue", "support_tickets"],
     flagKey: "annual_discount_banner",
     contextForClaude: "",
+    whoToAsk: "Luis Ortega (Monetization PM)",
+    tags: ["pricing", "billing"],
     decisionDay: 14,
     noiseSeed: 9,
     baseRate: 0.08,
@@ -152,6 +164,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["latency_p95", "support_tickets"],
     flagKey: "ai_summary_button",
     contextForClaude: "",
+    whoToAsk: "Priya Nair (AI features PM)",
+    tags: ["ai", "notes"],
     decisionDay: 14,
     noiseSeed: 0,
     baseRate: 0.25,
@@ -182,6 +196,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["support_tickets", "revenue"],
     flagKey: "pricing_page_v3",
     contextForClaude: "",
+    whoToAsk: "Luis Ortega (Monetization PM)",
+    tags: ["pricing", "billing"],
     decisionDay: 14,
     noiseSeed: 5,
     baseRate: 0.06,
@@ -218,6 +234,9 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["latency_p95"],
     flagKey: "search_index_v2",
     contextForClaude: "",
+    whoToAsk: "Sam Okafor (Search tech lead)",
+    tags: ["search", "performance"],
+    mode: "auto",
     decisionDay: 14,
     noiseSeed: 1,
     baseRate: 0.55,
@@ -254,6 +273,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["support_tickets"],
     flagKey: "dark_mode_default",
     contextForClaude: "",
+    whoToAsk: "Maya Chen (Activation PM)",
+    tags: ["ui"],
     decisionDay: 14,
     noiseSeed: 12,
     baseRate: 0.4,
@@ -321,6 +342,29 @@ export const TICKET_SAMPLES: Record<string, Record<TicketCategory, readonly stri
     how_to: ["How do I switch to light mode?", "Can I follow system theme?", "Where are theme settings?"],
   },
 };
+
+export type WorkspaceRuleSpec = {
+  id: string;
+  text: string;
+  kind: "force_ask" | "forbid";
+  appliesTo: string[]; // experiment tags; [] means every experiment
+};
+
+// Seeded workspace rules. Every experiment inherits them and can only be stricter.
+export const WORKSPACE_RULES: WorkspaceRuleSpec[] = [
+  {
+    id: "pricing-ask",
+    text: "Pricing and billing experiments always use Ask",
+    kind: "force_ask",
+    appliesTo: ["pricing"],
+  },
+  {
+    id: "no-dark-patterns",
+    text: "No dark patterns: never launch a change that wins by confusing or trapping customers",
+    kind: "forbid",
+    appliesTo: [],
+  },
+];
 
 // Default parameters for each injectable event kind.
 export const EVENT_DEFAULTS: Record<EventKind, Record<string, unknown>> = {

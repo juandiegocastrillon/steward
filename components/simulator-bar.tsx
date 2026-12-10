@@ -28,6 +28,8 @@ export function SimulatorBar({
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [injectOpen, setInjectOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  const [agent, setAgent] = useState<"decision" | "monitor">("decision");
   const [confirmReset, setConfirmReset] = useState(false);
   const [kind, setKind] = useState(KINDS[0][0]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -44,6 +46,28 @@ export function SimulatorBar({
     const data = await res.json().catch(() => ({}));
     setPending(null);
     if (!res.ok) setMessage(data.error ?? "Something went wrong.");
+    router.refresh();
+  }
+
+  // Ask Claude now: run a scripted agent, then open the experiment's Decision page,
+  // whose agent panel replays the run's steps.
+  async function ask() {
+    setPending("ask");
+    setMessage(null);
+    const res = await fetch(`/api/agents/${agent}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ experiment_id: experimentId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setPending(null);
+    setAskOpen(false);
+    if (!res.ok) {
+      setMessage(data.error ?? "Something went wrong.");
+      return;
+    }
+    const runId = data.runs?.[0]?.runId;
+    router.push(`/experiments/${experimentId}${runId ? `?run=${runId}` : ""}`);
     router.refresh();
   }
 
@@ -81,7 +105,10 @@ export function SimulatorBar({
               className={button}
               disabled={busy || revealed}
               aria-expanded={injectOpen}
-              onClick={() => setInjectOpen((o) => !o)}
+              onClick={() => {
+                setInjectOpen((o) => !o);
+                setAskOpen(false);
+              }}
             >
               Inject event ▾
             </button>
@@ -121,9 +148,48 @@ export function SimulatorBar({
               </div>
             )}
           </div>
-          <button className={button} disabled title="Scripted agents arrive in step 7.">
-            Ask Claude now
-          </button>
+          <div className="relative">
+            <button
+              className={button}
+              disabled={busy || revealed}
+              aria-expanded={askOpen}
+              onClick={() => {
+                setAskOpen((o) => !o);
+                setInjectOpen(false);
+              }}
+            >
+              Ask Claude now ▾
+            </button>
+            {askOpen && (
+              <div className="absolute top-11 left-0 z-20 flex w-80 flex-col gap-3 rounded-xl border border-line bg-white p-4 shadow-lg">
+                <label className="flex flex-col gap-1 text-[13px]">
+                  <span className="text-muted">Agent</span>
+                  <select className={button} value={agent} onChange={(e) => setAgent(e.target.value as "decision" | "monitor")}>
+                    <option value="decision">Decision agent: predict and make the call</option>
+                    <option value="monitor">Monitor: check for problems</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-[13px]">
+                  <span className="text-muted">Experiment</span>
+                  <select className={button} value={experimentId} onChange={(e) => setPicked(e.target.value)}>
+                    {experiments.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="m-0 text-xs text-muted">Claude&apos;s responses are scripted for this demo.</p>
+                <button
+                  className="h-9 rounded-lg bg-ink px-3 text-[13px] text-ivory disabled:opacity-50"
+                  disabled={busy}
+                  onClick={ask}
+                >
+                  {pending === "ask" ? "Asking…" : "Ask"}
+                </button>
+              </div>
+            )}
+          </div>
           <button className={button} disabled={busy || revealed} onClick={() => call("skip90")}>
             {pending === "skip90" ? "Skipping…" : "Skip 90 days"}
           </button>

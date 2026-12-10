@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_AUTO_PERMISSIONS,
+  forcedAsk,
   readAutoPermissions,
+  rulesFor,
   settingsSchema,
   statusForDecisionDay,
   type Settings,
@@ -17,6 +19,7 @@ const valid: Settings = {
   decision_day: 21,
   flag_key: "dark_mode_default",
   context_for_claude: "A webinar on day 10 brings large-workspace trials.",
+  who_to_ask: "Maya Chen (Activation PM)",
 };
 
 describe("settings", () => {
@@ -54,5 +57,20 @@ describe("settings", () => {
     expect(statusForDecisionDay("running", 9, 9)).toBe("ready_for_review");
     expect(statusForDecisionDay("ready_for_review", 21, 14)).toBe("running");
     expect(statusForDecisionDay("launched", 21, 14)).toBe("launched");
+  });
+});
+
+describe("workspace rules", () => {
+  const rules = [
+    { id: "pricing-ask", text: "Pricing always uses Ask", kind: "force_ask", appliesTo: ["pricing"] },
+    { id: "no-dark", text: "No dark patterns", kind: "forbid", appliesTo: [] },
+  ];
+  it("applies a rule with no tags to everyone, and a tagged rule to matching experiments", () => {
+    expect(rulesFor(rules, ["ui"]).map((r) => r.id)).toEqual(["no-dark"]);
+    expect(rulesFor(rules, ["pricing", "billing"]).map((r) => r.id)).toEqual(["pricing-ask", "no-dark"]);
+  });
+  it("forces Ask only where a force_ask rule matches", () => {
+    expect(forcedAsk(rules, ["pricing"])?.id).toBe("pricing-ask");
+    expect(forcedAsk(rules, ["ui"])).toBeNull();
   });
 });

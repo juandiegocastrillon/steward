@@ -1,6 +1,6 @@
-// World-scoped reads for the screens. Steps 6 and 7 reuse these as the agents'
-// tools, so every read is limited to one world and to dates up to its sim_date
-// (no peeking at the future), and nothing here reads `ground_truth`.
+// World-scoped reads for the screens. Every read is limited to one world and to
+// dates up to its sim_date (no peeking at the future), and nothing here reads
+// `ground_truth`.
 
 import { and, asc, desc, eq, inArray, lte, sql } from "drizzle-orm";
 import { readAutoPermissions } from "../experiments";
@@ -8,7 +8,7 @@ import { dateToDay } from "../sim/clock";
 import { cumulativeSeries, summarize, toMetricDays, type MetricDay, type Summary } from "../sim/series";
 import { SEGMENTS, TICKET_CATEGORIES, type Segment } from "../sim/scenario";
 import { db } from "./client";
-import { alerts, dailyMetrics, experiments, flags, recommendations, tickets } from "./schema";
+import { agentRuns, alerts, dailyMetrics, experiments, flags, recommendations, tickets, workspaceRules } from "./schema";
 
 // The world's current date, as a subquery, so each read caps itself in one round trip.
 const today = (worldId: string) => sql<string>`(select sim_date from worlds where id = ${worldId})`;
@@ -113,6 +113,8 @@ export async function getExperiment(worldId: string, id: string) {
     autoPermissions: readAutoPermissions(e.autoPermissions),
     autoConfidenceThreshold: e.autoConfidenceThreshold,
     contextForClaude: e.contextForClaude,
+    whoToAsk: e.whoToAsk,
+    tags: (e.tags as string[]) ?? [],
     status: e.status,
     startDay: dateToDay(e.startDate),
     decisionDay: dateToDay(e.decisionDate),
@@ -243,24 +245,39 @@ export async function ticketsByDay(worldId: string, experimentId: string) {
   return { days: [...days.values()], samples, totals };
 }
 
-export async function latestRecommendation(worldId: string, experimentId: string) {
+export type Recommendation = typeof recommendations.$inferSelect;
+
+export async function latestRecommendation(worldId: string, experimentId: string): Promise<Recommendation | null> {
   const [r] = await db
     .select()
     .from(recommendations)
     .where(and(eq(recommendations.worldId, worldId), eq(recommendations.experimentId, experimentId)))
-    .orderBy(desc(recommendations.createdAt))
+    .orderBy(desc(recommendations.id))
     .limit(1);
   return r ?? null;
 }
 
+// The latest recommendation for each experiment, for the Home cards.
+export async function latestRecommendations(worldId: string): Promise<Map<string, Recommendation>> {
+  const rows = await db
+    .selectDistinctOn([recommendations.experimentId])
+    .from(recommendations)
+    .where(eq(recommendations.worldId, worldId))
+    .orderBy(recommendations.experimentId, desc(recommendations.id));
+  return new Map(rows.map((r) => [r.experimentId, r]));
+}
+
+export type AlertEvidence = { key?: string; day?: number; lines?: string[] };
+
 export async function openAlerts(worldId: string, experimentId?: string) {
-  return db
+  const rows = await db
     .select({
       id: alerts.id,
       experimentId: alerts.experimentId,
       severity: alerts.severity,
       metric: alerts.metric,
       summary: alerts.summary,
+      evidence: alerts.evidence,
       createdAt: alerts.createdAt,
     })
     .from(alerts)
@@ -271,6 +288,27 @@ export async function openAlerts(worldId: string, experimentId?: string) {
         experimentId ? eq(alerts.experimentId, experimentId) : undefined,
       ),
     )
-    .orderBy(desc(alerts.createdAt))
+    .orderBy(desc(alerts.id))
     .limit(20);
+  return rows.map((r) => ({ ...r, evidence: (r.evidence ?? {}) as AlertEvidence }));
+}
+
+// Scripted runs on one experiment, newest first, for the step panel.
+export async function agentRunsFor(worldId: string, experimentId: string, limit = 12) {
+  const rows = await db
+    .select({ id: agentRuns.id, agent: agentRuns.agent, simDay: agentRuns.simDay, steps: agentRuns.steps, createdAt: agentRuns.createdAt })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.worldId, worldId), eq(agentRuns.experimentId, experimentId)))
+    .orderBy(desc(agentRuns.createdAt))
+    .limit(limit);
+  return rows.map((r) => ({ ...r, steps: (r.steps as string[]) ?? [], createdAt: r.createdAt.toISOString() }));
+}
+
+export async function listWorkspaceRules(worldId: string) {
+  const rows = await db
+    .select()
+    .from(workspaceRules)
+    .where(eq(workspaceRules.worldId, worldId))
+    .orderBy(asc(workspaceRules.id));
+  return rows.map((r) => ({ id: r.id, text: r.text, kind: r.kind, appliesTo: (r.appliesTo as string[]) ?? [] }));
 }

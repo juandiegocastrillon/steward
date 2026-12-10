@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { AgentPanel } from "@/components/agent-panel";
+import { AlertList } from "@/components/alert-list";
 import { CumulativeRateChart, LatencyChart, RateChart, TicketsChart } from "@/components/charts";
+import { RecommendationCard } from "@/components/recommendation-card";
 import { Badge, Card, FlagLink, ModeBadge, SectionTitle, Slot, StatusBadge, buttonSecondary } from "@/components/ui";
 import {
+  agentRunsFor,
   getExperiment,
   latestRecommendation,
   metricsByDay,
@@ -38,17 +42,18 @@ function Tile({ label, value, note }: { label: string; value: React.ReactNode; n
 
 const pctPoints = (x: number) => Math.round(x * 10000) / 100; // 0.0312 → 3.12
 
-async function Review({ id }: { id: string }) {
+async function Decision({ id }: { id: string }) {
   const { world, worldId } = await currentWorld();
   const exp = await getExperiment(worldId, id);
   if (!exp) notFound();
 
-  const [days, segments, tickets, rec, alerts] = await Promise.all([
+  const [days, segments, tickets, rec, alerts, runs] = await Promise.all([
     metricsByDay(worldId, id),
     segmentSummary(worldId, id),
     ticketsByDay(worldId, id),
     latestRecommendation(worldId, id),
     openAlerts(worldId, id),
+    agentRunsFor(worldId, id),
   ]);
   const summary = summarize(days);
   const cumulative = cumulativeRates(days);
@@ -158,17 +163,18 @@ async function Review({ id }: { id: string }) {
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
           {rec ? (
-            <Card aria-labelledby="rec" className="flex flex-col gap-3">
-              <h2 id="rec" className="m-0 text-xs font-medium tracking-wider text-muted uppercase">
-                Recommendation
-              </h2>
-              <div className="font-serif text-2xl">{rec.decision}</div>
-              <div>{rec.rationale}</div>
-            </Card>
+            <RecommendationCard
+              rec={rec}
+              primaryMetric={exp.primaryMetric}
+              baselineRate={exp.baselineRate}
+              targetRate={exp.targetRate}
+              whoToAsk={exp.whoToAsk}
+              locked={world.revealed}
+            />
           ) : (
-            <Slot title="Recommendation">
-              No recommendation yet. The Review agent (step 7) makes the launch, kill or extend call
-              here, with its confidence and evidence.
+            <Slot title="Claude's recommendation">
+              No recommendation yet. Claude makes the call on the decision date (day {exp.decisionDay}), or
+              now if you ask in the agent panel.
             </Slot>
           )}
 
@@ -317,27 +323,24 @@ async function Review({ id }: { id: string }) {
         </div>
 
         <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
-          <Slot title="Your decision">
-            {exp.mode === "auto"
-              ? "This experiment runs in Auto mode: Claude may act on its own within its permissions, and asks you otherwise."
-              : "This experiment runs in Ask mode, so Claude won't act on its own."}{" "}
-            Agree or Override arrives with the Review agent in step 7.
-          </Slot>
+          <section className="flex flex-col gap-1.5 rounded-2xl bg-panel px-5 py-4 text-[13px]">
+            <div className="text-base font-semibold">Who decides</div>
+            <div>
+              {exp.mode === "auto"
+                ? "Auto mode: Claude applies its own call within this experiment's limits, and asks otherwise."
+                : "Ask mode: Claude recommends, and a person decides."}
+            </div>
+            <div className="text-muted">Who to ask: {exp.whoToAsk || "not set"}</div>
+          </section>
           <section className="flex flex-col gap-2 rounded-2xl bg-panel px-5 py-4">
             <div className="font-semibold">Monitor alerts</div>
             {alerts.length === 0 ? (
-              <div className="text-[13px] text-muted">None. The Monitor agent arrives in step 7.</div>
+              <div className="text-[13px] text-muted">None so far.</div>
             ) : (
-              alerts.map((a) => (
-                <div key={a.id} className="rounded-[10px] bg-white px-3 py-2 text-[13px]">
-                  <span className="font-medium">{a.severity}</span> · {a.summary}
-                </div>
-              ))
+              <AlertList alerts={alerts} />
             )}
           </section>
-          <Slot title="Agent panel">
-            When you run Monitor or Review, each tool call Claude makes streams in here.
-          </Slot>
+          <AgentPanel experimentId={id} runs={runs} locked={world.revealed} />
           <Link href={`/experiments/${id}/settings`} className={`${buttonSecondary} self-start`}>
             Experiment settings
           </Link>
@@ -347,16 +350,16 @@ async function Review({ id }: { id: string }) {
   );
 }
 
-async function ReviewLoader({ params }: { params: Promise<{ id: string }> }) {
+async function DecisionLoader({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <Review id={id} />;
+  return <Decision id={id} />;
 }
 
-export default function ReviewPage(props: PageProps<"/experiments/[id]">) {
+export default function DecisionPage(props: PageProps<"/experiments/[id]">) {
   return (
     <main className="px-4 py-6 md:px-8">
       <Suspense fallback={<p className="text-muted">Loading the experiment…</p>}>
-        <ReviewLoader params={props.params} />
+        <DecisionLoader params={props.params} />
       </Suspense>
     </main>
   );
