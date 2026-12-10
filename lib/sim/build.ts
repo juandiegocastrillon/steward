@@ -39,6 +39,7 @@ export type BuiltWorld = {
     worldId: string;
     experimentId: string;
     trueEffect: unknown;
+    outcome30d: unknown;
     outcome90d: unknown;
     correctCall: string;
   }[];
@@ -94,6 +95,7 @@ export function buildWorld(worldId: string, seedVersion = SEED_VERSION): BuiltWo
       worldId,
       experimentId: e.id,
       trueEffect: e.groundTruth.trueEffect,
+      outcome30d: e.groundTruth.outcome30d,
       outcome90d: e.groundTruth.outcome90d,
       correctCall: e.groundTruth.correctCall,
     })),

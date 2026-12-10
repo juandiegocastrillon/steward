@@ -137,6 +137,18 @@ async function checkAgents(darkModeDay5: string | undefined) {
   check(overridden.userResponse === "override" && overridden.respondedAt !== null, "Override is recorded with its time");
 }
 
+// Step 8: Skip 90 days measures every call and scores each experiment's latest one.
+async function checkScores() {
+  const recs = await db.select().from(recommendations).where(eq(recommendations.worldId, id));
+  const scored = recs.filter((r) => r.score === "correct" || r.score === "wrong");
+  check(scored.length === 6, "one scored call per experiment", `${scored.length}`);
+  check(scored.filter((r) => r.score === "correct").length === 5, "5 of 6 decision-date calls right");
+  check(scored.find((r) => r.score === "wrong")?.experimentId === "annual-banner", "the miss is the banner's tweak");
+  check(recs.every((r) => r.measuredRate30d !== null && r.measuredRate90d !== null && r.withinInterval !== null), "every call has measured 30- and 90-day rates");
+  const ai = scored.find((r) => r.experimentId === "ai-summary")!;
+  check(Math.abs((ai.measuredRate90d ?? 0) - 0.2556) < 1e-6 && ai.withinInterval === true, "AI summary segment launch measured inside its interval");
+}
+
 async function worldHash() {
   const rows = {
     world: await db.select({ d: worlds.simDate, v: worlds.seedVersion }).from(worlds).where(eq(worlds.id, id)),
@@ -212,6 +224,7 @@ async function main() {
   let t = performance.now();
   const s = await skip90(id);
   console.log(`skip90 → day ${s.day}: ${Math.round(performance.now() - t)} ms`);
+  await checkScores();
   try {
     await advance(id);
     check(false, "advance after skip90 should be refused");
