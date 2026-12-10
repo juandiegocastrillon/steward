@@ -1,6 +1,6 @@
-# Claude Steward prototype
+# Claude Product Experiment prototype
 
-Claude Steward is a product concept: an agent that watches a team's product experiments, predicts where each one will land at 90 days, and makes the launch, extend, tweak, kill or ask call, with a confidence it can be held to. This repo is its working prototype. How it is built is in the [technical spec](docs/specs/prototype-technical-spec.md).
+Claude Product Experiment is a product concept: an agent that watches a team's product experiments, predicts where each one will land at 90 days, and makes the launch, extend, tweak, kill or ask call, with a confidence it can be held to. This repo is its working prototype. How it is built is in the [technical spec](docs/specs/prototype-technical-spec.md).
 
 **Live:** https://steward-ruddy-eight.vercel.app (no sign-in; each browser gets its own world)
 
@@ -12,7 +12,7 @@ The proposal argues that the hard part of running experiments is not computing a
 
 - **A simulated company.** "Fieldnote", a fictional B2B note-taking SaaS, runs six A/B tests. Each hides a known true effect and a planted trap: a novelty effect, a segment-only win, a guardrail breach that shows only in support tickets, a latency regression, and a lucky streak that crosses p < 0.05 early.
 - **Claude's calls.** Monitor flags anomalies as days pass. The decision agent predicts the 90-day rate on the primary metric, then calls launch, launch to one segment, extend, tweak, kill or ask, with its checks, confidence and what would change its mind.
-- **Ask or Auto, per experiment.** In Ask mode the call waits for the person named in "who to ask", who agrees or overrides with a reason. In Auto mode Steward changes the (simulated) feature flag itself, but only inside the experiment's permissions and confidence threshold, and never where a workspace rule forces Ask. These checks run in code.
+- **Ask or Auto, per experiment.** In Ask mode the call waits for the person named in "who to ask", who agrees or overrides with a reason. In Auto mode Claude changes the (simulated) feature flag itself, but only inside the experiment's permissions and confidence threshold, and never where a workspace rule forces Ask. These checks run in code.
 - **An Audit and Trust analytics.** Skip 90 days reveals what really happened, and the Audit measures each call's outcome at 30 and 90 days and scores it against the 90-day result. Trust analytics shows, by kind of experiment, how often Claude's calls held up at 90 days on 24 past experiments and the live ones, what it caught and missed, how often the team overrode it and who was right, and where its record is strong enough to suggest Auto.
 
 **The agents are scripted.** Their alerts and recommendations are hand-written responses keyed to the experiment and the simulated day, and no Claude API call is made. The prototype demonstrates the product around the agent (trust, permissions, the Audit), not live model quality. The scripts are honest: Claude gets 5 of the 6 live experiments right, and its one miss is a low-confidence call.
@@ -47,5 +47,4 @@ Local work uses a separate Neon `dev` branch, never production. Production migra
 ## Where things are
 
 - [docs/specs/prototype-technical-spec.md](docs/specs/prototype-technical-spec.md): the technical spec, with the system diagram, data model, scripted agents, screens and routes.
-- [docs/intent](docs/intent): the capability prediction and product proposal.
 - [docs/plans](docs/plans): the step-by-step build plans.

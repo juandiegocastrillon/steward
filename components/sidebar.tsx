@@ -11,7 +11,7 @@ export function SidebarFrame({ children }: { children?: React.ReactNode }) {
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#D97757" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" />
         </svg>
-        Claude Steward
+        Claude Product Experiment
       </div>
       <Suspense fallback={<NavList />}>
         <NavLinks />
