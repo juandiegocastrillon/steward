@@ -1,38 +1,22 @@
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { sql } from "drizzle-orm";
-import { auth } from "@/lib/auth/server";
 import { db } from "@/lib/db/client";
 import { visitors } from "@/lib/db/schema";
-import { hasAccess, isAdmin } from "@/lib/access";
+import { readVisitorCookie, VISITOR_COOKIE } from "@/lib/visitor-cookie";
 
-export type Visitor = {
-  id: string;
-  name: string;
-  hasAccess: boolean;
-  isAdmin: boolean;
-};
+export type Visitor = { id: string };
 
-// The signed-in visitor, or null. Upserts the `visitors` row on every call, so
-// it exists from the first server read and `last_seen` stays current. Cached per
-// request, so the sidebar, Simulator bar and page share one lookup.
+// The visitor behind this request's `steward_visitor` cookie, or null when it has
+// none (the proxy sets one on every page and API request, so null is rare).
+// Upserts the `visitors` row on every call, so it exists from the first server
+// read and `last_seen` stays current for the cleanup cron. Cached per request.
 export const getVisitor = cache(async function getVisitor(): Promise<Visitor | null> {
-  const { data: session } = await auth.getSession();
-  const user = session?.user;
-  if (!user) return null;
-
-  const jar = await cookies();
-  const access = hasAccess(jar);
-  const admin = isAdmin(jar);
-
-  const [row] = await db
+  const id = readVisitorCookie((await cookies()).get(VISITOR_COOKIE)?.value);
+  if (!id) return null;
+  await db
     .insert(visitors)
-    .values({ authUserId: user.id, hasAccess: access, isAdmin: admin })
-    .onConflictDoUpdate({
-      target: visitors.authUserId,
-      set: { hasAccess: access, isAdmin: admin, lastSeen: sql`now()` },
-    })
-    .returning({ id: visitors.id });
-
-  return { id: row.id, name: user.name || "GitHub user", hasAccess: access, isAdmin: admin };
+    .values({ id })
+    .onConflictDoUpdate({ target: visitors.id, set: { lastSeen: sql`now()` } });
+  return { id };
 });

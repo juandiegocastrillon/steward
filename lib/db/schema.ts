@@ -5,8 +5,7 @@
 //
 // Every table that holds part of a visitor's simulated world has `worldId`, an index
 // on it, and a foreign key to `worlds` with `on delete cascade`, so Reset is
-// "delete the world, then seed it again". `agentRuns` and `spendLedger` hang off the
-// visitor instead, so cost history survives a Reset.
+// "delete the world, then seed it again", and deleting an idle visitor deletes it all.
 //
 // Enum-like columns (mode, status, decision, severity, ...) are plain text, checked
 // with Zod in code: easier to change than Postgres enums.
@@ -28,13 +27,9 @@ import {
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
-// One per GitHub account, keyed by the Neon Auth user id. `id` is our own UUID
-// (and the world id), so the other tables don't depend on Neon Auth's id format.
+// One per `steward_visitor` cookie: `id` is the UUID in the cookie, and the world id.
 export const visitors = pgTable("visitors", {
   id: uuid().primaryKey().defaultRandom(),
-  authUserId: text().unique(),
-  hasAccess: boolean().notNull().default(false),
-  isAdmin: boolean().notNull().default(false),
   createdAt: createdAt(),
   lastSeen: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
@@ -159,26 +154,19 @@ export const scenarioEvents = pgTable(
   (t) => [index().on(t.worldId)],
 );
 
-// Every agent run. Kept on Reset, for cost accounting.
+// Every scripted agent run and the steps the side panel replays.
 export const agentRuns = pgTable(
   "agent_runs",
   {
     id: uuid().primaryKey().defaultRandom(),
-    visitorId: uuid().notNull(),
-    agent: text().notNull(), // monitor | review
-    model: text().notNull(),
+    worldId: worldId(),
+    agent: text().notNull(), // monitor | decision
     experimentId: text(),
-    status: text().notNull().default("running"), // running | succeeded | failed
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    finishedAt: timestamp({ withTimezone: true }),
-    inputTokens: integer().notNull().default(0),
-    outputTokens: integer().notNull().default(0),
-    cacheReadTokens: integer().notNull().default(0),
-    cacheWriteTokens: integer().notNull().default(0),
-    costUsd: numeric({ precision: 12, scale: 6 }).notNull().default("0"),
-    transcript: jsonb().notNull().default([]),
+    simDay: integer().notNull(),
+    steps: jsonb().notNull().default([]),
+    createdAt: createdAt(),
   },
-  (t) => [index().on(t.visitorId, t.startedAt), index().on(t.startedAt)],
+  (t) => [index().on(t.worldId)],
 );
 
 // The Audit: each call Claude made.
@@ -226,20 +214,6 @@ export const alerts = pgTable(
   (t) => [index().on(t.worldId)],
 );
 
-// Cost metering. A run reserves its worst-case cost, then settles to the real cost.
-export const spendLedger = pgTable(
-  "spend_ledger",
-  {
-    id: integer().primaryKey().generatedAlwaysAsIdentity(),
-    visitorId: uuid().notNull(),
-    runId: uuid().references(() => agentRuns.id),
-    costUsd: numeric({ precision: 12, scale: 6 }).notNull(),
-    settled: boolean().notNull().default(false),
-    createdAt: createdAt(),
-  },
-  (t) => [index().on(t.visitorId, t.createdAt), index().on(t.createdAt)],
-);
-
 // Simulator requests, for the 60-per-visitor-per-hour limit on /api/sim/*.
 export const requestLog = pgTable(
   "request_log",
@@ -253,23 +227,3 @@ export const requestLog = pgTable(
   },
   (t) => [index().on(t.visitorId, t.createdAt)],
 );
-
-// Typed access-code tries, for the 10-per-visitor-per-hour limit on POST /api/access.
-export const accessAttempts = pgTable(
-  "access_attempts",
-  {
-    id: integer().primaryKey().generatedAlwaysAsIdentity(),
-    visitorId: uuid()
-      .notNull()
-      .references(() => visitors.id, { onDelete: "cascade" }),
-    createdAt: createdAt(),
-  },
-  (t) => [index().on(t.visitorId, t.createdAt)],
-);
-
-// App-wide settings, e.g. the `agents_enabled` kill switch.
-export const appSettings = pgTable("app_settings", {
-  key: text().primaryKey(),
-  value: jsonb().notNull(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});

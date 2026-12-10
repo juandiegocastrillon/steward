@@ -121,8 +121,8 @@ export function SimulatorBar({
               </div>
             )}
           </div>
-          <button className={button} disabled title="Calls Claude. Arrives in step 6.">
-            Run agent now
+          <button className={button} disabled title="Scripted agents arrive in step 7.">
+            Ask Claude now
           </button>
           <button className={button} disabled={busy || revealed} onClick={() => call("skip90")}>
             {pending === "skip90" ? "Skipping…" : "Skip 90 days"}
