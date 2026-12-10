@@ -1,5 +1,7 @@
 # Step 8: Audit, Trust analytics and backtest
 
+> Step 9 replaced the calibration chart and the p<0.05 comparisons with a plain track record; see [09-trust-track-record.md](09-trust-track-record.md).
+
 **Depends on:** step 7's schema (merge after it; can be built in parallel against the spec, using seeded test rows) · **Spec:** [Screens](../specs/prototype-technical-spec.md#screens-and-routes), [Scripted agents](../specs/prototype-technical-spec.md#scripted-agents)
 
 ## Goal

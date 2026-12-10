@@ -14,7 +14,7 @@ The prototype is one hosted Next.js app where a reviewer drives a seeded, fictio
 - Simulator controls: Advance a day, Inject event, Ask Claude now, Skip 90 days, Reset.
 - Two **scripted agents**: **Monitor** posts alerts with evidence on the days its script says; the **decision agent** posts a recommendation that predicts the 90-day goal rate first, then recommends, with three layers of checks, confidence and what would change its mind. A side panel replays each run's scripted steps.
 - Per-experiment **Ask/Auto** mode with **who to ask**, plus seeded **workspace rules** that an experiment can tighten but never loosen. Permission checks run in code.
-- The **Audit** (every call, scored against the measured outcome at 30 and 90 days, overrides recorded with a reason), **Trust analytics** (track record, team agreement, override rate, calibration, an Auto suggestion where the record is strong) and a **backtest** against "ship if p<0.05" on a seeded set of past experiments.
+- The **Audit** (every call, scored against the measured outcome at 30 and 90 days, overrides recorded with a reason), **Trust analytics**, which answers a PM's question "can I let Claude act on its own here?": Claude's track record by kind of experiment with a suggestion for each (Auto, keep Ask, a rule keeps Ask, too few to tell), the bad ideas it stopped and the ones it missed, and overrides with who turned out right. It draws on a seeded **backtest** of past experiments with known outcomes.
 - Hosting on Vercel with an anonymous visitor cookie, one world per visitor.
 
 **Out of scope**
@@ -49,7 +49,7 @@ flowchart LR
 | Database | Neon Postgres via Vercel Marketplace, Drizzle ORM; production and previews use the main branch, local work a `dev` branch | Free tier, row locks, a cheap branch for testing |
 | Identity | Anonymous `steward_visitor` cookie (signed with `COOKIE_SECRET`, 1 year) | No spend to protect, so no sign-in in a reviewer's way; each browser gets its own world |
 | Agents | Scripts in `lib/mock/`, typed with Zod | Shows the product without API cost or model variance |
-| Charts | Recharts | Metric-by-day, calibration and backtest charts |
+| Charts | Recharts | Metric-by-day charts |
 
 **Visitors.** The proxy (`proxy.ts`) sets `steward_visitor` (a random UUID plus an HMAC) on the first request without a valid one. `visitors` has one row per cookie, and its world (`world_id = visitor_id`) is seeded on first visit. Reset only touches your own world. The daily cron (`/api/cron/cleanup`, `CRON_SECRET`) deletes visitors not seen for 14 days, with their worlds. Simulator routes keep the 60-per-visitor-per-hour limit (`request_log`), since anyone can write to the database.
 
@@ -95,9 +95,9 @@ Both agents are lookups, not model calls. `lib/mock/` holds the scripts as typed
 - `monitor.ts`: for each experiment, a list of `{day, severity, metric, summary, evidence, steps}`. There is also one template per injectable event kind, filled in with the experiment and the day, so an injected shock produces an alert the next day.
 - `decisions.ts`: for each experiment, a list of recommendations keyed by the first day they apply, each with every `recommendations` field above and its `steps`. The script used is the latest one whose day is at or before today. Before the decision date the scripts mostly say extend, for example dark mode on day 5 ("p<0.05 after 5 days of a 14-day test is peeking").
 - `steps`: 4 to 7 short lines such as "Read flag pricing_page_v3: 50% treatment", "Recomputed results from raw daily rows" and "Billing tickets 2.6× the pre-test rate since day 9". The side panel shows them one at a time, about 400 ms apart, so a run reads like an agent working.
-- `backtest.ts`: about 24 past Fieldnote experiments with known 90-day outcomes. Each has the team's call and confidence, the p<0.05 rule's call, Claude's predicted rate and call, and whether a launch was later reversed.
+- `backtest.ts`: about 24 past Fieldnote experiments with known 90-day outcomes. Each has tags, the team's call, confidence and forecast, Claude's predicted rate, interval, call and confidence, and the measured 90-day rate.
 
-**The scripts are honest.** Claude gets 5 of the 6 live experiments right. The miss is a low-confidence call, so calibration and the Audit have something real to show. On the backtest, Claude catches more of the reversed launches than p<0.05 at a similar false-alarm rate, and is not perfect. Every prediction is a hard number on the primary metric (for example "activation 30.0% → 31.1% at 90 days, 30.6% to 31.6%"), never a relative lift.
+**The scripts are honest.** Claude gets 5 of the 6 live experiments right. The miss is a low-confidence call, so the track record and the Audit have something real to show. On the backtest, Claude is right on 20 of 24 against the team's 16, strong on onboarding and search and weaker on pricing and UI, and it still ships 2 bad ideas and holds back 2 good ones. Every prediction is a hard number on the primary metric (for example "activation 30.0% → 31.1% at 90 days, 30.6% to 31.6%"), never a relative lift.
 
 **Monitor** runs for every running experiment on Advance a day, and on demand from Ask Claude now. It writes a run and its alerts. An experiment with no scripted alert that day gets a run with "No issues" steps and no alert.
 
@@ -135,7 +135,7 @@ Four screens from the [design canvas](https://claude.ai/artifact/5QJCfM39Rn1wNEA
 | Experiments home | `/` | Ready for a decision (cards with the latest prediction and call), running experiments, the Monitor feed |
 | Setup | `/experiments/[id]/settings` | As in step 4, plus who to ask and the workspace rules that apply (a rule that forces Ask disables the Auto card with the reason), plus "Claude suggests Auto" when the backtest record for the experiment's tags is strong |
 | Decision | `/experiments/[id]` | Results in hard numbers as in step 4, alerts, and the recommendation card: predicted 90-day rate against the target, the call, confidence, the three check layers, evidence, risks, what would change its mind, Agree / Override, and the step-replay panel |
-| Trust analytics | `/trust` | Audit table (prediction, measured at 30 and 90 days, call, acted, response and reason, score), track record, team agreement, override rate against the proposal's 30% kill line, calibration chart, Claude against p<0.05 on the 6 live experiments, and the backtest panel |
+| Trust analytics | `/trust` | Headline tiles (live and past calls that held up at 90 days, Claude right when it and the team disagreed, override rate against the proposal's 30% kill line and who was right on the overrides), the record by kind of experiment with a suggestion for each, the bad ideas stopped and shipped and the good ones held back, the Audit table (prediction, measured at 30 and 90 days, call, acted, response and reason, score), and the past experiments |
 
 | Route | Method | Does |
 | --- | --- | --- |
@@ -148,11 +148,12 @@ Four screens from the [design canvas](https://claude.ai/artifact/5QJCfM39Rn1wNEA
 
 ## Build plan
 
-Steps 1 to 5 are done. Steps 6 to 8 replace the old Monitor, Review and Trust plans. They can run in parallel, but must merge in order (6, then 7, then 8). Each one rebases on main and regenerates its own migration before merging, so the drizzle snapshots stay linear.
+Steps 1 to 8 are done. Steps 6 to 8 replaced the old Monitor, Review and Trust plans. They can run in parallel, but must merge in order (6, then 7, then 8). Each one rebases on main and regenerates its own migration before merging, so the drizzle snapshots stay linear.
 
 6. **Remove the guard and sign-in.** Anonymous cookie, drop the cost guard, access code, kill switch and Neon Auth.
 7. **Scripted agents and the Decision screen.** `lib/mock` monitor and decision scripts, step replay, acting, Agree / Override, who to ask, workspace rules.
 8. **Audit, Trust analytics and backtest.** 30- and 90-day scoring, `/trust`, the backtest data and panel, the Auto suggestion.
+9. **Trust as a track record.** Replace the calibration chart and the p<0.05 comparison with Claude's record by kind of experiment, what it caught and missed, and overrides with who was right.
 
 **Repo layout.** `app/` (pages and routes), `lib/db/` (schema, seed), `lib/sim/` (clock, generators, events, stats), `lib/mock/` (scripts), `lib/agents/` (run, act), `scripts/`.
 
@@ -162,5 +163,5 @@ Steps 1 to 5 are done. Steps 6 to 8 replace the old Monitor, Review and Trust pl
 | --- | --- |
 | Scripted responses read as a fake product | The About panel and README say the agents are scripted, and why; the proposal's success metrics (backtest, live catches, Auto trust) are what the scripts illustrate |
 | A reviewer injects an event the scripts didn't plan | One Monitor template per event kind; the decision script for that day stays the same and says so in `what_would_change_my_mind` |
-| Planted traps look staged | Said in the About panel; compared against p<0.05 on the same data |
+| Planted traps look staged | Said in the About panel |
 | Neon free tier sleeps | Acceptable for a demo |
