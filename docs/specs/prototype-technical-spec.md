@@ -1,4 +1,4 @@
-# Claude Steward prototype: technical spec
+# Claude Product Experiment prototype: technical spec
 
 > Updated 2026-12-09 in the repo for scripted agents. This file is the source of truth; the earlier Claude Doc export (rev 20) is out of date.
 
@@ -6,7 +6,7 @@ Dec 9, 2026 · @Juan Diego
 
 ## Summary
 
-The prototype is one hosted Next.js app where a reviewer drives a seeded, fictional SaaS company forward in time and watches Claude Steward catch problems, predict each experiment's 90-day outcome and make the launch, extend, tweak, kill or ask call. Everything is simulated in one Postgres database, **including the agents**: Monitor alerts and decision-agent recommendations are hand-written scripts keyed to the experiment and the simulated day. No Claude API call is made, so there is no access code, budget or sign-in. The prototype shows the product's shape (Ask and Auto modes, the Audit, Trust analytics, the backtest) rather than live model quality; the app says so.
+The prototype is one hosted Next.js app where a reviewer drives a seeded, fictional SaaS company forward in time and watches Claude catch problems, predict each experiment's 90-day outcome and make the launch, extend, tweak, kill or ask call. Everything is simulated in one Postgres database, **including the agents**: Monitor alerts and decision-agent recommendations are hand-written scripts keyed to the experiment and the simulated day. No Claude API call is made, so there is no access code, budget or sign-in. The prototype shows the product's shape (Ask and Auto modes, the Audit, Trust analytics, the backtest) rather than live model quality; the app says so.
 
 **In scope**
 
