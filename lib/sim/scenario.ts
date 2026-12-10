@@ -42,6 +42,8 @@ export type ScenarioEvent = {
   payload: Record<string, unknown>;
 };
 
+export type MeasuredOutcome = { control: number; treatment: number; segmentLaunch?: number };
+
 export type ExperimentSpec = {
   id: string;
   name: string;
@@ -54,6 +56,12 @@ export type ExperimentSpec = {
   guardrails: string[];
   flagKey: string;
   contextForClaude: string;
+  // Who decides when Claude asks, and the kinds of change it is (matched by workspace rules).
+  whoToAsk: string;
+  tags: string[];
+  // Seeded Ask/Auto settings; the defaults in lib/experiments.ts otherwise.
+  mode?: "ask" | "auto";
+  autoPermissions?: { may_stop: boolean; may_extend: boolean; may_launch: boolean; max_launch_pct: 10 | 25 | 50 | 100 };
   decisionDay: number;
   // Picks this experiment's stream of noise. Chosen (and pinned by tests/scenario.test.ts)
   // so each trap shows clearly on the fixed seed, the way a lucky or unlucky real run would.
@@ -73,7 +81,11 @@ export type ExperimentSpec = {
   events: ScenarioEvent[];
   groundTruth: {
     trueEffect: Record<string, unknown>;
-    outcome90d: { summary: string } & Record<string, unknown>;
+    // The primary metric's rate measured 30 and 90 days after the decision date: in
+    // control, in treatment if launched to everyone, and overall if launched to the
+    // correct segment only (where that applies).
+    outcome30d: MeasuredOutcome;
+    outcome90d: { summary: string } & MeasuredOutcome & Record<string, unknown>;
     // Accepted calls separated by "|"; launch_to_segment names its segment after ":".
     correctCall: string;
   };
@@ -93,6 +105,10 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["support_tickets", "latency_p95"],
     flagKey: "onboarding_checklist_v2",
     contextForClaude: "",
+    whoToAsk: "Maya Chen (Activation PM)",
+    tags: ["onboarding"],
+    mode: "auto",
+    autoPermissions: { may_stop: true, may_extend: true, may_launch: true, max_launch_pct: 100 },
     decisionDay: 14,
     noiseSeed: 2,
     baseRate: 0.3,
@@ -105,7 +121,9 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     events: [],
     groundTruth: {
       trueEffect: { activation: 0.04 },
+      outcome30d: { control: 0.3, treatment: 0.312 },
       outcome90d: {
+        control: 0.3, treatment: 0.311,
         summary: "Activation held at +4% over 90 days: about 1,100 more activated workspaces a quarter.",
         activation: 0.04,
       },
@@ -122,6 +140,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["revenue", "support_tickets"],
     flagKey: "annual_discount_banner",
     contextForClaude: "",
+    whoToAsk: "Luis Ortega (Monetization PM)",
+    tags: ["pricing", "billing"],
     decisionDay: 14,
     noiseSeed: 9,
     baseRate: 0.08,
@@ -134,7 +154,9 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     events: [],
     groundTruth: {
       trueEffect: { annual_upgrade: 0, novelty: "+30% on day 0, gone by day 10" },
+      outcome30d: { control: 0.08, treatment: 0.081 },
       outcome90d: {
+        control: 0.08, treatment: 0.08,
         summary:
           "The early lift was novelty: by day 30 upgrades matched control, and the 20% discount cost revenue on every annual plan sold.",
         annual_upgrade: 0,
@@ -152,6 +174,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["latency_p95", "support_tickets"],
     flagKey: "ai_summary_button",
     contextForClaude: "",
+    whoToAsk: "Priya Nair (AI features PM)",
+    tags: ["ai", "notes"],
     decisionDay: 14,
     noiseSeed: 0,
     baseRate: 0.25,
@@ -165,7 +189,9 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     events: [],
     groundTruth: {
       trueEffect: { weekly_note_revisit: { solo: -0.03, team_2_9: -0.03, team_10_plus: 0.09 } },
+      outcome30d: { control: 0.25, treatment: 0.25, segmentLaunch: 0.2558 },
       outcome90d: {
+        control: 0.25, treatment: 0.25, segmentLaunch: 0.2556,
         summary:
           "Large workspaces kept using summaries (+9% revisits); smaller ones found the button noisy (−3%). Launching to 10+ seat workspaces only captured the gain without the loss.",
       },
@@ -182,6 +208,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["support_tickets", "revenue"],
     flagKey: "pricing_page_v3",
     contextForClaude: "",
+    whoToAsk: "Luis Ortega (Monetization PM)",
+    tags: ["pricing", "billing"],
     decisionDay: 14,
     noiseSeed: 5,
     baseRate: 0.06,
@@ -201,7 +229,9 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     ],
     groundTruth: {
       trueEffect: { paid_conversion: 0.1, billing_tickets: "×2.5 from day 9" },
+      outcome30d: { control: 0.06, treatment: 0.064 },
       outcome90d: {
+        control: 0.06, treatment: 0.059,
         summary:
           "Conversions stayed up 10%, but confusing per-seat invoices more than doubled billing tickets and churn among the new customers wiped out the gain by day 90.",
       },
@@ -218,6 +248,9 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["latency_p95"],
     flagKey: "search_index_v2",
     contextForClaude: "",
+    whoToAsk: "Sam Okafor (Search tech lead)",
+    tags: ["search", "performance"],
+    mode: "auto",
     decisionDay: 14,
     noiseSeed: 1,
     baseRate: 0.55,
@@ -237,7 +270,9 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     ],
     groundTruth: {
       trueEffect: { search_success: 0, latency_p95: "+30% from day 11" },
+      outcome30d: { control: 0.55, treatment: 0.549 },
       outcome90d: {
+        control: 0.55, treatment: 0.55,
         summary:
           "Search success never moved, and the day-11 deploy left treatment p95 latency 30% worse until the index was rebuilt.",
       },
@@ -254,6 +289,8 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     guardrails: ["support_tickets"],
     flagKey: "dark_mode_default",
     contextForClaude: "",
+    whoToAsk: "Maya Chen (Activation PM)",
+    tags: ["ui"],
     decisionDay: 14,
     noiseSeed: 12,
     baseRate: 0.4,
@@ -268,7 +305,9 @@ export const EXPERIMENTS: ExperimentSpec[] = [
     events: [],
     groundTruth: {
       trueEffect: { next_day_return: 0 },
+      outcome30d: { control: 0.4, treatment: 0.401 },
       outcome90d: {
+        control: 0.4, treatment: 0.4,
         summary: "Next-day return was the same in both arms at 90 days: dark mode by default changed nothing.",
         next_day_return: 0,
       },
@@ -321,6 +360,29 @@ export const TICKET_SAMPLES: Record<string, Record<TicketCategory, readonly stri
     how_to: ["How do I switch to light mode?", "Can I follow system theme?", "Where are theme settings?"],
   },
 };
+
+export type WorkspaceRuleSpec = {
+  id: string;
+  text: string;
+  kind: "force_ask" | "forbid";
+  appliesTo: string[]; // experiment tags; [] means every experiment
+};
+
+// Seeded workspace rules. Every experiment inherits them and can only be stricter.
+export const WORKSPACE_RULES: WorkspaceRuleSpec[] = [
+  {
+    id: "pricing-ask",
+    text: "Pricing and billing experiments always use Ask",
+    kind: "force_ask",
+    appliesTo: ["pricing"],
+  },
+  {
+    id: "no-dark-patterns",
+    text: "No dark patterns: never launch a change that wins by confusing or trapping customers",
+    kind: "forbid",
+    appliesTo: [],
+  },
+];
 
 // Default parameters for each injectable event kind.
 export const EVENT_DEFAULTS: Record<EventKind, Record<string, unknown>> = {

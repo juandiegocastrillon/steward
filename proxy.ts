@@ -1,36 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCESS_COOKIE, ADMIN_COOKIE, checkCode, codeCookieOptions, hashCode } from "@/lib/access";
-import { auth } from "@/lib/auth/server";
+import { newVisitorCookie, readVisitorCookie, VISITOR_COOKIE, visitorCookieOptions } from "@/lib/visitor-cookie";
 
-// Signed-out visitors go to /auth/sign-in from every page. API routes are left
-// to their own guards, so they answer 401/403 as JSON instead of redirecting.
-const requireSignIn = auth.middleware({ loginUrl: "/auth/sign-in" });
+// Gives every browser an anonymous, signed visitor cookie, one world per visitor.
+// No sign-in: the agents are scripted, so there is no spend to protect.
+export function proxy(request: NextRequest) {
+  if (readVisitorCookie(request.cookies.get(VISITOR_COOKIE)?.value)) return NextResponse.next();
 
-export async function proxy(request: NextRequest) {
-  const url = request.nextUrl;
-
-  // `?code=` / `?admin=` from the emailed link: set the cookie if the code is
-  // right, then redirect to the same URL without it. A wrong code is dropped quietly.
-  if (url.searchParams.has("code") || url.searchParams.has("admin")) {
-    const clean = url.clone();
-    clean.searchParams.delete("code");
-    clean.searchParams.delete("admin");
-    const response = NextResponse.redirect(clean);
-    const code = url.searchParams.get("code");
-    const admin = url.searchParams.get("admin");
-    if (checkCode(code, "access")) {
-      response.cookies.set(ACCESS_COOKIE, hashCode(process.env.ACCESS_CODE!), codeCookieOptions);
-    }
-    if (checkCode(admin, "admin")) {
-      response.cookies.set(ADMIN_COOKIE, hashCode(process.env.ADMIN_CODE!), codeCookieOptions);
-    }
-    return response;
-  }
-
-  if (url.pathname.startsWith("/api/")) return NextResponse.next();
-  return requireSignIn(request);
+  // First visit (or a bad cookie): set it on the request too, so this very render
+  // already sees the visitor, and on the response for the browser to keep.
+  const { value } = newVisitorCookie();
+  request.cookies.set(VISITOR_COOKIE, value);
+  const response = NextResponse.next({ request: { headers: request.headers } });
+  response.cookies.set(VISITOR_COOKIE, value, visitorCookieOptions);
+  return response;
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Not the cron route: Vercel's cron has no use for a visitor.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/cron).*)"],
 };

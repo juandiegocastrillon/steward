@@ -29,12 +29,34 @@ export const metricDefinition = (m: string) => METRIC_DEFINITIONS[m] ?? metricLa
 
 export const STATUS_LABELS: Record<string, string> = {
   running: "Running",
-  ready_for_review: "Ready for review",
+  ready_for_review: "Ready for a decision",
   launched: "Launched",
   launched_to_segment: "Launched to a segment",
   killed: "Stopped",
   extended: "Extended",
+  tweaking: "Sent back for a tweak",
 };
+
+const SEGMENT_SHORT: Record<string, string> = {
+  solo: "1-seat workspaces",
+  team_2_9: "2–9 seat workspaces",
+  team_10_plus: "10+ seat workspaces",
+};
+
+export const DECISION_LABELS: Record<string, string> = {
+  launch: "Launch",
+  launch_to_segment: "Launch to one segment",
+  extend: "Extend",
+  tweak: "Tweak and rerun",
+  kill: "Stop",
+  ask: "Ask the team",
+};
+
+// "Launch to Workspace size: 10+ seats", "Stop", ...
+export function decisionLabel(decision: string, segment?: string | null): string {
+  if (decision === "launch_to_segment" && segment) return `Launch to ${SEGMENT_SHORT[segment] ?? segmentLabel(segment)} only`;
+  return DECISION_LABELS[decision] ?? decision;
+}
 
 export const TICKET_LABELS: Record<string, string> = {
   billing: "Billing",
@@ -49,6 +71,8 @@ export const EVENT_LABELS: Record<string, string> = {
   segment_traffic_drop: "Traffic drop in 1-seat workspaces",
   tracking_bug: "Tracking bug (half of conversions lost)",
 };
+
+export const SEVERITY_LABELS: Record<string, string> = { info: "Note", warning: "Warning", critical: "Critical" };
 
 export const metricLabel = (m: string) => METRIC_LABELS[m] ?? m.replaceAll("_", " ");
 export const statusLabel = (s: string) => STATUS_LABELS[s] ?? s.replaceAll("_", " ");

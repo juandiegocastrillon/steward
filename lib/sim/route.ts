@@ -1,15 +1,18 @@
 import { and, count, eq, gt, sql } from "drizzle-orm";
-import { SIM_REQUESTS_PER_VISITOR_HOUR } from "@/lib/agents/config";
 import { db } from "@/lib/db/client";
 import { requestLog } from "@/lib/db/schema";
 import { getVisitor } from "@/lib/visitor";
 import { SimError } from "./world";
 
-// Shared shell for the /api/sim/* routes: signed in only, world id = visitor id,
-// at most SIM_REQUESTS_PER_VISITOR_HOUR requests per visitor per hour.
+// Anyone can write to the database, so each visitor gets this many simulator
+// requests an hour.
+export const SIM_REQUESTS_PER_VISITOR_HOUR = 60;
+
+// Shared shell for the /api/sim/* routes: world id = visitor id, at most
+// SIM_REQUESTS_PER_VISITOR_HOUR requests per visitor per hour.
 export async function simRoute(action: (worldId: string) => Promise<unknown>): Promise<Response> {
   const visitor = await getVisitor();
-  if (!visitor) return Response.json({ error: "Sign in with GitHub" }, { status: 401 });
+  if (!visitor) return Response.json({ error: "No visitor cookie. Reload the page." }, { status: 401 });
 
   const [{ n }] = await db
     .select({ n: count() })

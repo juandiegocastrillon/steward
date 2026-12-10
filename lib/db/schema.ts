@@ -5,8 +5,7 @@
 //
 // Every table that holds part of a visitor's simulated world has `worldId`, an index
 // on it, and a foreign key to `worlds` with `on delete cascade`, so Reset is
-// "delete the world, then seed it again". `agentRuns` and `spendLedger` hang off the
-// visitor instead, so cost history survives a Reset.
+// "delete the world, then seed it again", and deleting an idle visitor deletes it all.
 //
 // Enum-like columns (mode, status, decision, severity, ...) are plain text, checked
 // with Zod in code: easier to change than Postgres enums.
@@ -28,13 +27,9 @@ import {
 
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
 
-// One per GitHub account, keyed by the Neon Auth user id. `id` is our own UUID
-// (and the world id), so the other tables don't depend on Neon Auth's id format.
+// One per `steward_visitor` cookie: `id` is the UUID in the cookie, and the world id.
 export const visitors = pgTable("visitors", {
   id: uuid().primaryKey().defaultRandom(),
-  authUserId: text().unique(),
-  hasAccess: boolean().notNull().default(false),
-  isAdmin: boolean().notNull().default(false),
   createdAt: createdAt(),
   lastSeen: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
@@ -75,6 +70,10 @@ export const experiments = pgTable(
     autoPermissions: jsonb().notNull().default({}),
     autoConfidenceThreshold: real().notNull().default(0.8),
     contextForClaude: text().notNull().default(""),
+    // Who decides when Claude asks, e.g. "Priya (Growth PM)".
+    whoToAsk: text().notNull().default(""),
+    // Kinds of change, e.g. ["pricing"], matched against workspace rules.
+    tags: jsonb().notNull().default([]),
     status: text().notNull(), // running | ready_for_review | launched | killed | ...
     startDate: date().notNull(),
     decisionDate: date().notNull(),
@@ -138,6 +137,8 @@ export const groundTruth = pgTable(
     worldId: worldId(),
     experimentId: text().notNull(),
     trueEffect: jsonb().notNull(),
+    // { control, treatment, segmentLaunch? }: measured primary rates (lib/sim/scenario.ts).
+    outcome30d: jsonb().notNull().default({}),
     outcome90d: jsonb().notNull(),
     correctCall: text().notNull(), // launch | launch_to_segment | kill | extend
   },
@@ -159,26 +160,19 @@ export const scenarioEvents = pgTable(
   (t) => [index().on(t.worldId)],
 );
 
-// Every agent run. Kept on Reset, for cost accounting.
+// Every scripted agent run and the steps the side panel replays.
 export const agentRuns = pgTable(
   "agent_runs",
   {
     id: uuid().primaryKey().defaultRandom(),
-    visitorId: uuid().notNull(),
-    agent: text().notNull(), // monitor | review
-    model: text().notNull(),
+    worldId: worldId(),
+    agent: text().notNull(), // monitor | decision
     experimentId: text(),
-    status: text().notNull().default("running"), // running | succeeded | failed
-    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    finishedAt: timestamp({ withTimezone: true }),
-    inputTokens: integer().notNull().default(0),
-    outputTokens: integer().notNull().default(0),
-    cacheReadTokens: integer().notNull().default(0),
-    cacheWriteTokens: integer().notNull().default(0),
-    costUsd: numeric({ precision: 12, scale: 6 }).notNull().default("0"),
-    transcript: jsonb().notNull().default([]),
+    simDay: integer().notNull(),
+    steps: jsonb().notNull().default([]),
+    createdAt: createdAt(),
   },
-  (t) => [index().on(t.visitorId, t.startedAt), index().on(t.startedAt)],
+  (t) => [index().on(t.worldId)],
 );
 
 // The Audit: each call Claude made.
@@ -191,17 +185,32 @@ export const recommendations = pgTable(
       .notNull()
       .references(() => agentRuns.id),
     experimentId: text().notNull(),
-    decision: text().notNull(), // launch | launch_to_segment | kill | extend
+    simDay: integer().notNull(),
+    decision: text().notNull(), // launch | launch_to_segment | extend | tweak | kill | ask
     segment: text(),
+    tweak: text(),
+    // The primary metric's rate predicted at 90 days if the call is followed, with a 95% interval.
+    predictedRate90d: real("predicted_rate_90d").notNull(),
+    predictedLow: real().notNull(),
+    predictedHigh: real().notNull(),
     confidence: real().notNull(),
+    // { rules, traps, outside }: each a list of { name, status: pass | warn | fail, detail }.
+    checks: jsonb().notNull().default({}),
     rationale: text().notNull(),
     evidence: jsonb().notNull().default([]),
     risks: jsonb().notNull().default([]),
     whatWouldChangeMyMind: text().notNull().default(""),
     userResponse: text().notNull().default("pending"), // agree | override | pending
     overrideReason: text(),
+    respondedAt: timestamp({ withTimezone: true }),
     acted: boolean().notNull().default(false),
-    score: text(), // correct | wrong | undecided, set by Skip 90 days
+    // Set by Skip 90 days: the primary rate measured if the call was followed, whether
+    // the 90-day one fell inside the predicted interval, and the call's score (only the
+    // decision-date call is scored; earlier ones are not_scored).
+    measuredRate30d: real("measured_rate_30d"),
+    measuredRate90d: real("measured_rate_90d"),
+    withinInterval: boolean(),
+    score: text(), // correct | wrong | not_scored
     createdAt: createdAt(),
   },
   (t) => [index().on(t.worldId)],
@@ -220,24 +229,26 @@ export const alerts = pgTable(
     severity: text().notNull(), // info | warning | critical
     metric: text().notNull(),
     summary: text().notNull(),
+    // { key, lines }: `key` names the script entry or injected event, so it alerts once.
+    evidence: jsonb().notNull().default({}),
     acknowledged: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.worldId)],
 );
 
-// Cost metering. A run reserves its worst-case cost, then settles to the real cost.
-export const spendLedger = pgTable(
-  "spend_ledger",
+// Seeded rules every experiment inherits. An experiment can be stricter, never looser:
+// a `force_ask` rule keeps any experiment with a matching tag in Ask mode.
+export const workspaceRules = pgTable(
+  "workspace_rules",
   {
-    id: integer().primaryKey().generatedAlwaysAsIdentity(),
-    visitorId: uuid().notNull(),
-    runId: uuid().references(() => agentRuns.id),
-    costUsd: numeric({ precision: 12, scale: 6 }).notNull(),
-    settled: boolean().notNull().default(false),
-    createdAt: createdAt(),
+    worldId: worldId(),
+    id: text().notNull(),
+    text: text().notNull(),
+    kind: text().notNull(), // force_ask | forbid
+    appliesTo: jsonb().notNull().default([]), // experiment tags; [] means every experiment
   },
-  (t) => [index().on(t.visitorId, t.createdAt), index().on(t.createdAt)],
+  (t) => [primaryKey({ columns: [t.worldId, t.id] }), index().on(t.worldId)],
 );
 
 // Simulator requests, for the 60-per-visitor-per-hour limit on /api/sim/*.
@@ -253,23 +264,3 @@ export const requestLog = pgTable(
   },
   (t) => [index().on(t.visitorId, t.createdAt)],
 );
-
-// Typed access-code tries, for the 10-per-visitor-per-hour limit on POST /api/access.
-export const accessAttempts = pgTable(
-  "access_attempts",
-  {
-    id: integer().primaryKey().generatedAlwaysAsIdentity(),
-    visitorId: uuid()
-      .notNull()
-      .references(() => visitors.id, { onDelete: "cascade" }),
-    createdAt: createdAt(),
-  },
-  (t) => [index().on(t.visitorId, t.createdAt)],
-);
-
-// App-wide settings, e.g. the `agents_enabled` kill switch.
-export const appSettings = pgTable("app_settings", {
-  key: text().primaryKey(),
-  value: jsonb().notNull(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});

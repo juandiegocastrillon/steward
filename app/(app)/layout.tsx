@@ -1,13 +1,13 @@
 import { asc, eq } from "drizzle-orm";
 import { Suspense } from "react";
-import { Sidebar, SidebarFrame } from "@/components/sidebar";
+import { Sidebar } from "@/components/sidebar";
 import { SimulatorBar } from "@/components/simulator-bar";
 import { db } from "@/lib/db/client";
 import { experiments } from "@/lib/db/schema";
 import { longDate } from "@/lib/labels";
 import { currentWorld } from "@/lib/session";
 
-// The signed-in app: sidebar, Simulator bar across the top, then the page.
+// The app: sidebar, Simulator bar across the top, then the page.
 
 async function Bar() {
   const { world, worldId } = await currentWorld();
@@ -38,9 +38,7 @@ function BarFallback() {
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <Suspense fallback={<SidebarFrame />}>
-        <Sidebar />
-      </Suspense>
+      <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Suspense fallback={<BarFallback />}>
           <Bar />
