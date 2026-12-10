@@ -9,5 +9,3 @@ Start with these:
 Main code entry points: `lib/mock/` (the agent scripts), `lib/agents/` (running a script and acting on its call) and `lib/trust.ts` (scoring and Trust analytics).
 
 When a change departs from the spec, update the spec in the same change.
-
-@AGENTS.md
